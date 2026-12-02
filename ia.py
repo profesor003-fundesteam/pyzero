@@ -7,15 +7,11 @@ ficha técnica, 5 filas de muestra y las métricas ya calculadas).
 Las funciones públicas nunca lanzan errores: si algo falla devuelven el
 perfil genérico o None, y la app sigue funcionando sin IA.
 """
-from typing import Literal
-
-from google import genai
-from google.genai import types
-from pydantic import BaseModel, ValidationError
 import json
 from pathlib import Path
 from typing import Literal
 
+import pandas as pd
 from google import genai
 from google.genai import types
 from pydantic import BaseModel, ValidationError
@@ -188,6 +184,44 @@ def _describir_perfiles() -> dict:
     return {nombre: {"roles": datos["roles"], "enfoque": datos.get("enfoque_ia", "")}
             for nombre, datos in PERFILES.items()}
 
+def _simplificar(valor):
+    """Convierte métricas a tipos simples: redondea a 2 decimales y limita las tablas."""
+    if isinstance(valor, pd.DataFrame):
+        if not isinstance(valor.index, pd.RangeIndex):
+            valor = valor.reset_index()
+        return _simplificar(valor.head(MAX_FILAS).to_dict("records"))
+    if isinstance(valor, pd.Series):
+        return _simplificar(valor.head(MAX_FILAS).to_dict())
+    if isinstance(valor, dict):
+        return {str(k): _simplificar(v) for k, v in valor.items()}
+    if isinstance(valor, (list, tuple)):
+        return [_simplificar(v) for v in valor[:MAX_FILAS]]
+    if isinstance(valor, float):
+        return None if valor != valor else round(valor, 2)
+    if hasattr(valor, "item") and not isinstance(valor, (str, bytes)):
+        return _simplificar(valor.item())     # escalares de NumPy
+    return valor
+
+
+def _metricas_a_texto(metricas: dict) -> str:
+    """Devuelve las métricas como JSON redondeado a 2 decimales y con tablas de hasta 15 filas."""
+    return _texto_json(_simplificar(metricas))
+
+
+def _filtrar_hallazgos(interpretacion: dict | None, metricas: dict) -> dict | None:
+    """Quita los hallazgos que citan una métrica inexistente y limita las sugerencias.
+
+    Devuelve una copia de la interpretación (mismas claves que ia.interpretar)
+    o None si no había interpretación.
+    """
+    if not interpretacion:
+        return None
+    resultado = dict(interpretacion)
+    resultado["hallazgos"] = [h for h in interpretacion.get("hallazgos", [])
+                              if h.get("metrica") in metricas]
+    resultado["sugerencias"] = interpretacion.get("sugerencias", [])[:MAX_SUGERENCIAS]
+    return resultado
+
 # 5. Funciones públicas del modelo
 
 def proponer_perfil(cliente: genai.Client | None, ficha: dict, contexto: str) -> dict:
@@ -225,9 +259,29 @@ def interpretar(
     acciones: list[dict],
     idioma: str,
 ) -> dict | None:
-    # TODO(Noel): docstring
-    # TODO Rol 4: reemplazar el valor de ejemplo por la llamada validada
-    return None
+    """Explica las métricas ya calculadas; devuelve la interpretación o None.
+
+    Devuelve un diccionario con las claves: resumen, hallazgos
+    ([{texto, metrica}]), advertencias, supuestos, siguiente_paso y
+    sugerencias ([{especificacion, motivo}], máximo 4). Cada hallazgo cita una
+    métrica que existe en `metricas`.
+    """
+    try:
+        if cliente is None:
+            return None
+        enfoque = PERFILES.get(decision["perfil"], {}).get("enfoque_ia", "")
+        prompt = (
+            f"Idioma de la respuesta: {IDIOMAS.get(idioma, 'español')}.\n"
+            f"Perfil: {decision['perfil']}. Enfoque: {enfoque}.\n"
+            f"Roles (rol: columna): {_texto_json(decision.get('roles', {}))}\n"
+            f"Acciones de limpieza aplicadas: {_texto_json(_simplificar(acciones))}\n"
+            f"Claves válidas para el campo «metrica»: {_texto_json(list(metricas))}\n"
+            f"Métricas: {_metricas_a_texto(metricas)}")
+        respuesta = _pedir_json(cliente, _leer_instrucciones("Interpretación"),
+                                prompt, Interpretacion)
+        return _filtrar_hallazgos(respuesta, metricas)
+    except Exception:
+        return None
 
 
 def traducir_pedido(cliente: genai.Client | None, pedido: str, ficha: dict) -> dict | None:
