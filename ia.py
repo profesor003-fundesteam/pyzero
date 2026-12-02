@@ -12,7 +12,15 @@ from typing import Literal
 from google import genai
 from google.genai import types
 from pydantic import BaseModel, ValidationError
+import json
+from pathlib import Path
+from typing import Literal
 
+from google import genai
+from google.genai import types
+from pydantic import BaseModel, ValidationError
+
+from analisis import PERFILES
 # 1. Conexión de los modelos de gemini
 MODELO = "gemini-3.5-flash"
 MODELO_RESPALDO = "gemini-3.1-flash-lite"
@@ -113,25 +121,102 @@ class Interpretacion(BaseModel):
 # 3. Instrucciones del modelo de IA:
 
 # TODO Rol 4: _leer_instrucciones(seccion) con instrucciones_ia.md
+RUTA_INSTRUCCIONES = Path(__file__).with_name("instrucciones_ia.md")
 
+
+def _leer_instrucciones(seccion: str) -> str:
+    """Devuelve las reglas generales más la sección pedida del archivo .md.
+
+    `seccion` debe coincidir con un título «## ...» de instrucciones_ia.md.
+    """
+    texto = RUTA_INSTRUCCIONES.read_text(encoding="utf-8")
+    partes = {}
+    for bloque in texto.split("\n## ")[1:]:
+        titulo, _, cuerpo = bloque.partition("\n")
+        partes[titulo.strip()] = cuerpo.strip()
+    return partes["Reglas generales"] + "\n\n" + partes[seccion]
 
 # 4. Validación de los modelos de IA:
 
 # TODO Rol 4: _validar_plan, _filtrar_hallazgos y _metricas_a_texto
+def _decision_generica(motivo: str) -> dict:
+    """Decisión de respaldo: perfil genérico, sin roles y con origen «generico»."""
+    return {"perfil": "generico", "roles": {}, "origen": "generico",
+            "confianza": 0.0, "justificacion": motivo}
 
+
+def _validar_plan(plan: dict, ficha: dict) -> dict | None:
+    """Comprueba el plan de Gemini y devuelve la decisión de perfil, o None.
+
+    Exige un perfil que exista en PERFILES, confianza >= CONFIANZA_MINIMA y
+    todos los roles obligatorios con una columna que exista en la ficha y
+    cuyo tipo coincida con el del rol. Las asignaciones inválidas se ignoran.
+    La decisión tiene las claves: perfil, roles ({rol: columna}), origen
+    («ia»), confianza y justificacion.
+    """
+    perfil = plan.get("perfil")
+    if perfil not in PERFILES:
+        return None
+    if plan.get("confianza", 0) < CONFIANZA_MINIMA:
+        return None
+    definidos = PERFILES[perfil]["roles"]
+    tipos = ficha.get("tipos", {})
+    roles = {}
+    for asignacion in plan.get("roles", []):
+        rol, columna = asignacion.get("rol"), asignacion.get("columna")
+        if rol not in definidos or columna not in tipos:
+            continue
+        if tipos[columna] != definidos[rol]["tipo"]:
+            continue
+        roles[rol] = columna
+    faltantes = [r for r, d in definidos.items()
+                 if d["obligatorio"] and r not in roles]
+    if faltantes:
+        return None
+    return {"perfil": perfil, "roles": roles, "origen": "ia",
+            "confianza": plan["confianza"],
+            "justificacion": plan.get("justificacion", "")}
+
+
+def _texto_json(objeto) -> str:
+    """Convierte a texto JSON (fechas como texto, sin escapar tildes)."""
+    return json.dumps(objeto, default=str, ensure_ascii=False)
+
+
+def _describir_perfiles() -> dict:
+    """Resume PERFILES (roles y enfoque) para enviarlo a Gemini."""
+    return {nombre: {"roles": datos["roles"], "enfoque": datos.get("enfoque_ia", "")}
+            for nombre, datos in PERFILES.items()}
 
 # 5. Funciones públicas del modelo
 
 def proponer_perfil(cliente: genai.Client | None, ficha: dict, contexto: str) -> dict:
-    # TODO(Noel): docstring
-    # TODO Rol 4: reemplazar el valor de ejemplo; si algo falla, se devuelve este genérico
-    return {
-        "perfil": "generico",
-        "roles": {},
-        "origen": "generico",
-        "confianza": 0.0,
-        "justificacion": "",
-    }
+    """Propone el perfil y los roles del dataset; siempre devuelve una decisión.
+
+    Devuelve un diccionario con las claves: perfil, roles ({rol: columna}),
+    origen («ia» o «generico»), confianza y justificacion. Si no hay clave,
+    Gemini falla o el plan no pasa la validación, devuelve el perfil genérico.
+    """
+    try:
+        if cliente is None:
+            return _decision_generica("Sin clave de Gemini: se usa el perfil genérico.")
+        prompt = (
+            "Clasifica este dataset.\n"
+            f"Perfiles y roles disponibles: {_texto_json(_describir_perfiles())}\n"
+            f"Ficha técnica: {_texto_json(ficha)}\n"
+            f"Contexto del usuario: {(contexto or '').strip() or 'sin contexto'}")
+        plan = _pedir_json(cliente, _leer_instrucciones("Clasificación"),
+                           prompt, PlanPerfil)
+        if plan is None:
+            return _decision_generica(
+                "Gemini no respondió o su respuesta no era válida: perfil genérico.")
+        decision = _validar_plan(plan, ficha)
+        if decision is None:
+            return _decision_generica(
+                "La propuesta de Gemini no pasó la validación: perfil genérico.")
+        return decision
+    except Exception:
+        return _decision_generica("Error inesperado en la IA: perfil genérico.")
 
 def interpretar(
     cliente: genai.Client | None,
