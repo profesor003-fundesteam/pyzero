@@ -285,7 +285,29 @@ def interpretar(
 
 
 def traducir_pedido(cliente: genai.Client | None, pedido: str, ficha: dict) -> dict | None:
-    # TODO(Noel): docstring
-    # TODO Rol 4: reemplazar el valor de ejemplo por la llamada validada
-    return None
+    """Traduce un pedido en lenguaje natural a una especificación de gráfico.
+
+    Devuelve {"especificacion": dict | None, "aclaracion": str | None} o None
+    si no hay IA. La página debe validar la especificación con
+    graficos.validar_especificacion antes de dibujarla.
+    """
+    try:
+        if cliente is None:
+            return None
+        pedido = (pedido or "").strip()[:300]
+        if not pedido:
+            return {"especificacion": None,
+                    "aclaracion": "Escribe qué gráfico quieres ver."}
+        prompt = (
+            f"Pedido del usuario: {pedido}\n"
+            f"Columnas disponibles y sus tipos: {_texto_json(ficha.get('tipos', {}))}")
+        respuesta = _pedir_json(cliente, _leer_instrucciones("Gráfico a pedido"),
+                                prompt, RespuestaGrafico)
+        if respuesta is None:
+            return None
+        if not respuesta["especificacion"] and not respuesta["aclaracion"]:
+            return None
+        return respuesta
+    except Exception:
+        return None
 
