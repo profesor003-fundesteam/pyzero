@@ -1,16 +1,55 @@
+import base64
+import html
+import io
+from collections.abc import Mapping, Sequence
+from typing import Any
+
 import pandas as pd
+import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
+from analisis import agrupar
+from datos import detectar_tipos
+
 # 1. Funciones de estilo de los gráficos
+
+_COLORES = {
+    "azul": "#2563EB",
+    "azul_claro": "#93C5FD",
+    "verde": "#10B981",
+    "naranja": "#F59E0B",
+    "rojo": "#EF4444",
+    "gris": "#64748B",
+    "fondo": "#FFFFFF",
+}
+_DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
+_TIPOS_GRAFICO = {"barras", "linea", "histograma", "dispersion", "boxplot"}
+_TRANSFORMACIONES = {"ninguna", "dia_semana", "mes", "anio"}
+_AGREGACIONES = {"suma", "promedio", "conteo", "mediana", "ninguna"}
 
 def _preparar_figura(titulo: str) -> tuple[Figure, Axes]:
     # TODO(Noel): docstring
     # TODO Rol 3: agregar colores y tamaños de letra comunes
-    fig = Figure(figsize=(8, 4.5))
+    fig = Figure(figsize=(8, 4.5), constrained_layout=True, facecolor=_COLORES["fondo"])
     ax = fig.subplots()
-    ax.set_title(titulo)
+    # Aplicamos aquí el formato común para que todos los gráficos se vean parte
+    # de la misma aplicación y las funciones individuales sean más sencillas.
+    ax.set_title(str(titulo), fontsize=14, fontweight="bold", loc="left", pad=14)
+    ax.tick_params(axis="both", labelsize=9, colors="#334155")
+    ax.grid(axis="y", alpha=0.22, linestyle="--")
+    ax.set_axisbelow(True)
+    for borde in ("top", "right"):
+        ax.spines[borde].set_visible(False)
+    for borde in ("left", "bottom"):
+        ax.spines[borde].set_color("#CBD5E1")
     return fig, ax
+
+def _texto_eje_x(columna: str, transformacion: str) -> str:
+    # Aclara en la etiqueta del eje si las fechas se agruparon por día, mes o año.
+    sufijos = {"dia_semana": "(día de la semana)", "mes": "(mes)", "anio": "(año)"}
+    sufijo = sufijos.get(transformacion)
+    return f"{columna} {sufijo}" if sufijo else columna
 
 
 # 2. Funciones de validación de los gráficos
@@ -18,22 +57,243 @@ def _preparar_figura(titulo: str) -> tuple[Figure, Axes]:
 def validar_especificacion(espec: dict, tipos: dict[str, str]) -> list[str]:
     # TODO(Noel): docstring
     # TODO Rol 3: reemplazar por las reglas de la sección 4.2
-    return []
+    errores: list[str] = []
+    if not isinstance(espec, Mapping):
+        return ["La especificación debe ser un diccionario."]
+
+    # La especificación es la instrucción del gráfico: tipo, columnas y cálculo.
+    tipo = espec.get("tipo")
+    x = espec.get("x")
+    y = espec.get("y")
+    transformacion = espec.get("transformacion", "ninguna") or "ninguna"
+    agregacion = espec.get("agregacion", "ninguna") or "ninguna"
+
+    # Primero validamos que las opciones existan y que las columnas estén en el dataset.
+    if tipo not in _TIPOS_GRAFICO:
+        errores.append(f"Tipo de gráfico no válido: {tipo!r}. Opciones: {', '.join(sorted(_TIPOS_GRAFICO))}.")
+    if not isinstance(tipos, Mapping):
+        return errores + ["El catálogo de tipos debe ser un diccionario de columna a tipo."]
+    if not isinstance(x, str) or not x:
+        errores.append("Debes indicar una columna X.")
+    elif x not in tipos:
+        errores.append(f"La columna X {x!r} no existe en el dataset.")
+    if y is not None and (not isinstance(y, str) or y not in tipos):
+        errores.append(f"La columna Y {y!r} no existe en el dataset.")
+    if transformacion not in _TRANSFORMACIONES:
+        errores.append(f"Transformación no válida: {transformacion!r}.")
+    if agregacion not in _AGREGACIONES:
+        errores.append(f"Agregación no válida: {agregacion!r}.")
+    if not isinstance(x, str) or x not in tipos:
+        return errores
+
+    # Luego revisamos que el tipo de dato de cada columna sirva para ese gráfico.
+    tipo_x = tipos[x]
+    tipo_y = tipos.get(y) if y is not None else None
+    es_fecha = tipo_x == "fecha"
+    es_categoria = tipo_x in {"categorica", "texto", "identificador"}
+    es_numerica = tipo_x == "numerica"
+
+    if transformacion != "ninguna" and not es_fecha:
+        errores.append("Las transformaciones solo se pueden aplicar a una columna de fecha.")
+    if tipo == "barras":
+        if not (es_categoria or es_fecha):
+            errores.append("Barras requiere una columna categórica o de fecha como X.")
+        if y is not None and tipo_y != "numerica":
+            errores.append("Para barras, la columna Y debe ser numérica.")
+        if agregacion not in {"suma", "promedio", "mediana", "conteo"}:
+            errores.append("Barras requiere suma, promedio, mediana o conteo.")
+    elif tipo == "linea":
+        if not es_fecha:
+            errores.append("Línea requiere una columna de fecha como X.")
+        if y is None or tipo_y != "numerica":
+            errores.append("Línea requiere una columna Y numérica.")
+        if agregacion not in {"suma", "promedio", "mediana"}:
+            errores.append("Línea requiere suma, promedio o mediana.")
+    elif tipo == "histograma":
+        if not es_numerica:
+            errores.append("Histograma requiere una columna X numérica.")
+    elif tipo == "dispersion":
+        if not es_numerica or y is None or tipo_y != "numerica":
+            errores.append("Dispersión requiere columnas X e Y numéricas.")
+    elif tipo == "boxplot":
+        if not es_categoria:
+            errores.append("Boxplot requiere una columna categórica como X.")
+        if y is None or tipo_y != "numerica":
+            errores.append("Boxplot requiere una columna Y numérica.")
+    return errores
+
+def _validar_o_lanzar(df: pd.DataFrame, espec: dict) -> None:
+    # La interfaz de validar_especificacion devuelve todos los problemas juntos.
+    # Para dibujar, basta con detenerse y mostrar el primer mensaje claro.
+    errores = validar_especificacion(espec, detectar_tipos(df))
+    if errores:
+        raise ValueError(errores[0])    
 
 
 # 3. Funciones directas de graficación:
+def _agrupar_para_grafico(df: pd.DataFrame, espec: dict) -> pd.DataFrame:
+    """Usa la función compartida por el Rol 2; no duplica su lógica."""
+    # analisis.agrupar aplica la transformación de fechas, la agregación y el
+    # límite de categorías. Devuelve siempre las columnas "grupo" y "valor".
+    return agrupar(
+        df,
+        espec["x"],
+        transformacion=espec.get("transformacion", "ninguna") or "ninguna",
+        y=espec.get("y"),
+        agregacion=espec.get("agregacion", "conteo") or "conteo",
+        top=15,
+    )
 
 def graficar(df: pd.DataFrame, espec: dict) -> Figure:
     # TODO(Noel): docstring
     # TODO Rol 3: reemplazar por los 5 tipos del catálogo
-    fig, _ = _preparar_figura(espec.get("titulo", ""))
+    if not isinstance(df, pd.DataFrame):
+        raise ValueError("Los gráficos requieren un DataFrame.")
+    _validar_o_lanzar(df, espec)
+    # Guardamos las opciones en variables para usarlas en la rama de dibujo elegida.
+    tipo = espec["tipo"]
+    x, y = espec["x"], espec.get("y")
+    transformacion = espec.get("transformacion", "ninguna") or "ninguna"
+    agregacion = espec.get("agregacion", "conteo") or "conteo"
+    titulo = espec.get("titulo") or f"{tipo.capitalize()} de {x}"
+    fig, ax = _preparar_figura(titulo)
+
+    if tipo in {"barras", "linea"}:
+        # Para barras y líneas, primero resumimos los datos por grupo (por ejemplo,
+        # ventas por día de la semana) y luego dibujamos el resultado resumido.
+        tabla = _agrupar_para_grafico(df, espec)
+        grupos = tabla["grupo"].astype(str).tolist()
+        valores = pd.to_numeric(tabla["valor"], errors="coerce").fillna(0).to_numpy()
+        if tipo == "barras":
+            # Una barra representa el valor agregado de cada categoría o período.
+            ax.bar(grupos, valores, color=_COLORES["azul"], width=0.72)
+            ax.set_ylabel(y or "Cantidad" if agregacion == "conteo" else f"{y} ({agregacion})")
+            if len(grupos) > 7:
+                ax.tick_params(axis="x", labelrotation=35)
+                for etiqueta in ax.get_xticklabels():
+                    etiqueta.set_ha("right")
+        else:
+            # La línea conecta los valores para que se aprecien cambios en el tiempo.
+            ax.plot(grupos, valores, color=_COLORES["azul"], linewidth=2.2, marker="o", markersize=4)
+            ax.set_ylabel(f"{y} ({agregacion})")
+            if len(grupos) > 10:
+                ax.tick_params(axis="x", labelrotation=35)
+                for etiqueta in ax.get_xticklabels():
+                    etiqueta.set_ha("right")
+        ax.set_xlabel(_texto_eje_x(x, transformacion))
+    elif tipo == "histograma":
+        # Un histograma agrupa números en 20 intervalos y cuenta cuántos caen
+        # en cada intervalo; así se ve la distribución de una columna numérica.
+        valores = pd.to_numeric(df[x], errors="coerce").dropna().to_numpy()
+        if not len(valores):
+            raise ValueError(f"La columna {x!r} no contiene valores numéricos para graficar.")
+        ax.hist(valores, bins=20, color=_COLORES["azul"], edgecolor="white", alpha=0.9)
+        ax.set_xlabel(x)
+        ax.set_ylabel("Frecuencia")
+    elif tipo == "dispersion":
+        # Cada punto representa una fila: su posición combina los valores X e Y.
+        puntos = df[[x, y]].apply(pd.to_numeric, errors="coerce").dropna()
+        # Si hay muchas filas, una muestra fija mantiene el gráfico legible y repetible.
+        if len(puntos) > 2000:
+            puntos = puntos.sample(n=2000, random_state=42)
+        if puntos.empty:
+            raise ValueError("No hay pares numéricos completos para el gráfico de dispersión.")
+        ax.scatter(puntos[x], puntos[y], s=24, alpha=0.65, color=_COLORES["azul"], edgecolors="none")
+        ax.set_xlabel(x)
+        ax.set_ylabel(y)
+    else:  # boxplot
+        # El boxplot compara la distribución numérica de Y entre categorías de X.
+        trabajo = df[[x, y]].copy()
+        trabajo[y] = pd.to_numeric(trabajo[y], errors="coerce")
+        trabajo = trabajo.dropna()
+        # Limitamos a las 15 categorías más frecuentes para que las etiquetas no se amontonen.
+        top_categorias = trabajo[x].value_counts().head(15).index
+        trabajo = trabajo[trabajo[x].isin(top_categorias)]
+        categorias = list(dict.fromkeys(trabajo[x].tolist()))
+        grupos = [trabajo.loc[trabajo[x] == categoria, y].to_numpy() for categoria in categorias]
+        if not grupos:
+            raise ValueError("No hay datos completos para construir el boxplot.")
+        ax.boxplot(grupos, labels=[str(c) for c in categorias], patch_artist=True,
+                   boxprops={"facecolor": _COLORES["azul_claro"], "color": _COLORES["azul"]},
+                   medianprops={"color": _COLORES["rojo"], "linewidth": 1.5},
+                   whiskerprops={"color": _COLORES["gris"]}, capprops={"color": _COLORES["gris"]})
+        ax.set_xlabel(x)
+        ax.set_ylabel(y)
+        ax.tick_params(axis="x", labelrotation=25)
+        for etiqueta in ax.get_xticklabels():
+            etiqueta.set_ha("right")
     return fig
 
 
 def graficos_especiales(perfil: str, metricas: dict) -> list[Figure]:
     # TODO(Noel): docstring
     # TODO Rol 3: reemplazar por el mapa de calor, el Pareto y la serie con media móvil
-    return []
+    # Estos gráficos reciben resultados ya calculados por analisis.py. Aquí solo
+    # se convierten en visualizaciones; no se vuelven a calcular las métricas.
+    metricas = metricas or {}
+    figuras: list[Figure] = []
+    if perfil == "generico":
+        # El mapa de calor muestra correlaciones: valores cercanos a 1/-1 indican
+        # relación positiva/negativa y valores cercanos a 0, relación lineal débil.
+        corr = metricas.get("correlaciones")
+        if isinstance(corr, pd.DataFrame) and not corr.empty:
+            fig, ax = _preparar_figura("Mapa de calor de correlaciones")
+            matriz = corr.apply(pd.to_numeric, errors="coerce")
+            imagen = ax.imshow(matriz.to_numpy(), cmap="RdBu_r", vmin=-1, vmax=1, aspect="auto")
+            ax.set_xticks(range(len(matriz.columns)), labels=matriz.columns, rotation=35, ha="right")
+            ax.set_yticks(range(len(matriz.index)), labels=matriz.index)
+            ax.grid(False)
+            fig.colorbar(imagen, ax=ax, label="Correlación")
+            figuras.append(fig)
+    elif perfil == "comercial":
+        # Pareto ordena categorías por valor y dibuja el porcentaje acumulado para
+        # ver qué categorías concentran la mayor parte del resultado.
+        pareto = metricas.get("pareto")
+        if isinstance(pareto, pd.DataFrame) and not pareto.empty:
+            columnas = {str(c).casefold(): c for c in pareto.columns}
+            grupo_col = columnas.get("grupo")
+            valor_col = columnas.get("valor")
+            pct_col = columnas.get("porcentaje_acumulado")
+            if grupo_col and valor_col and pct_col:
+                tabla = pareto.head(15)
+                fig, ax = _preparar_figura("Análisis de Pareto por categoría")
+                etiquetas = tabla[grupo_col].astype(str).tolist()
+                valores = pd.to_numeric(tabla[valor_col], errors="coerce").fillna(0).to_numpy()
+                acumulado = pd.to_numeric(tabla[pct_col], errors="coerce").fillna(0).to_numpy()
+                ax.bar(etiquetas, valores, color=_COLORES["azul"], alpha=0.9)
+                ax.set_ylabel("Valor")
+                ax.set_xlabel("Categoría")
+                ax.tick_params(axis="x", labelrotation=30)
+                for etiqueta in ax.get_xticklabels():
+                    etiqueta.set_ha("right")
+                ax2 = ax.twinx()
+                ax2.plot(etiquetas, acumulado, color=_COLORES["naranja"], marker="o", linewidth=2)
+                ax2.axhline(80, color=_COLORES["rojo"], linestyle="--", linewidth=1)
+                ax2.set_ylabel("Porcentaje acumulado")
+                ax2.set_ylim(0, 105)
+                ax2.grid(False)
+                figuras.append(fig)
+    elif perfil == "temporal":
+        # La serie temporal compara los valores observados con su media móvil,
+        # que ayuda a distinguir la tendencia de las variaciones puntuales.
+        serie = metricas.get("serie")
+        if isinstance(serie, pd.DataFrame) and not serie.empty and {"fecha", "valor"}.issubset(serie.columns):
+            tabla = serie.copy()
+            tabla["fecha"] = pd.to_datetime(tabla["fecha"], errors="coerce")
+            tabla["valor"] = pd.to_numeric(tabla["valor"], errors="coerce")
+            tabla = tabla.dropna(subset=["fecha", "valor"]).sort_values("fecha")
+            if not tabla.empty:
+                fig, ax = _preparar_figura("Serie temporal y media móvil")
+                ax.plot(tabla["fecha"], tabla["valor"], color=_COLORES["azul"], label="Valor", linewidth=1.8)
+                if "media_movil" in tabla:
+                    media = pd.to_numeric(tabla["media_movil"], errors="coerce")
+                    ax.plot(tabla["fecha"], media, color=_COLORES["naranja"], label="Media móvil", linewidth=2)
+                ax.set_xlabel("Fecha")
+                ax.set_ylabel("Valor")
+                ax.legend(frameon=False)
+                fig.autofmt_xdate()
+                figuras.append(fig)
+    return figuras
 
 
 # 4. Funciones de código (Convierten especificaciones de la app en código de Python)
@@ -41,14 +301,153 @@ def graficos_especiales(perfil: str, metricas: dict) -> list[Figure]:
 def generar_codigo(espec: dict, nombre_archivo: str = "datos.csv") -> str:
     # TODO(Noel): docstring
     # TODO Rol 3: reemplazar por una plantilla por tipo de gráfico
-    return (
-        "import pandas as pd\n"
-        "import matplotlib.pyplot as plt\n\n"
-        f'df = pd.read_csv("{nombre_archivo}")\n'
-    )
+    # Esta función no dibuja en la aplicación: arma y devuelve un texto Python
+    # que el usuario puede copiar y ejecutar por su cuenta.
+    # Validación estructural aquí; el catálogo de tipos depende del DataFrame real.
+    if not isinstance(espec, Mapping) or espec.get("tipo") not in _TIPOS_GRAFICO:
+        raise ValueError("La especificación debe incluir un tipo de gráfico válido.")
+    tipo = espec["tipo"]
+    x = espec.get("x")
+    y = espec.get("y")
+    trans = espec.get("transformacion", "ninguna") or "ninguna"
+    agg = espec.get("agregacion", "conteo") or "conteo"
+    titulo = espec.get("titulo") or f"{tipo.capitalize()} de {x}"
+    if not isinstance(x, str) or not x:
+        raise ValueError("La especificación debe incluir una columna X.")
+    if trans not in _TRANSFORMACIONES or agg not in _AGREGACIONES:
+        raise ValueError("La transformación o agregación no pertenece al catálogo permitido.")
+
+    # repr evita que nombres de columnas, títulos o rutas rompan la plantilla.
+    x_repr, y_repr = repr(x), repr(y)
+    titulo_repr, archivo_repr = repr(str(titulo)), repr(str(nombre_archivo))
+    encabezado = f'''import pandas as pd
+import matplotlib.pyplot as plt
+
+df = pd.read_csv({archivo_repr})
+'''
+    if tipo in {"barras", "linea"}:
+        # Preparamos la columna X según la transformación elegida para las fechas.
+        if trans == "dia_semana":
+            prep = f'''df[{x_repr}] = pd.to_datetime(df[{x_repr}], errors="coerce")
+dias = {repr(_DIAS)}
+df["_grupo"] = df[{x_repr}].dt.dayofweek.map(lambda i: dias[i] if pd.notna(i) else None)
+orden = dias
+'''
+        elif trans == "mes":
+            prep = f'''df[{x_repr}] = pd.to_datetime(df[{x_repr}], errors="coerce")
+df["_grupo"] = df[{x_repr}].dt.to_period("M").astype(str)
+orden = sorted(df["_grupo"].dropna().unique())
+'''
+        elif trans == "anio":
+            prep = f'''df[{x_repr}] = pd.to_datetime(df[{x_repr}], errors="coerce")
+df["_grupo"] = df[{x_repr}].dt.year
+orden = sorted(df["_grupo"].dropna().unique())
+'''
+        else:
+            prep = f'''df["_grupo"] = df[{x_repr}]
+orden = None
+'''
+        # Si no se indica Y, o se pide conteo, contamos las filas de cada grupo.
+        # Para las demás agregaciones aplicamos el método correspondiente a Y.
+        if y is None or agg == "conteo":
+            expr = 'df.groupby("_grupo", dropna=True).size()'
+        else:
+            metodo = {"suma": "sum", "promedio": "mean", "mediana": "median"}.get(agg)
+            if metodo is None:
+                raise ValueError("Esta agregación requiere suma, promedio, mediana o conteo.")
+            expr = f'df.groupby("_grupo", dropna=True)[{y_repr}].{metodo}()'
+        chart = f'''tabla = {expr}
+if orden is not None:
+    tabla = tabla.reindex([item for item in orden if item in tabla.index])
+else:
+    tabla = tabla.sort_values(ascending=False).head(15)
+
+fig, ax = plt.subplots(figsize=(8, 4.5))
+'''
+        chart += 'ax.bar(tabla.index.astype(str), tabla.values, color="#2563EB")\n' if tipo == "barras" else 'ax.plot(tabla.index.astype(str), tabla.values, color="#2563EB", marker="o")\n'
+        ylabel = "Cantidad" if y is None or agg == "conteo" else f"{y} ({agg})"
+        chart += f'''ax.set_title({titulo_repr})
+ax.set_xlabel({_texto_eje_x(x, trans)!r})
+ax.set_ylabel({ylabel!r})
+ax.tick_params(axis="x", labelrotation=35)
+fig.tight_layout()
+plt.show()
+'''
+        return encabezado + prep + chart
+    if tipo == "histograma":
+        return encabezado + f'''fig, ax = plt.subplots(figsize=(8, 4.5))
+ax.hist(pd.to_numeric(df[{x_repr}], errors="coerce").dropna(), bins=20, color="#2563EB")
+ax.set_title({titulo_repr})
+ax.set_xlabel({x_repr})
+ax.set_ylabel("Frecuencia")
+fig.tight_layout()
+plt.show()
+'''
+    if tipo == "dispersion":
+        if not isinstance(y, str):
+            raise ValueError("Dispersión requiere una columna Y.")
+        return encabezado + f'''puntos = df[[{x_repr}, {y_repr}]].apply(pd.to_numeric, errors="coerce").dropna()
+if len(puntos) > 2000:
+    puntos = puntos.sample(n=2000, random_state=42)
+fig, ax = plt.subplots(figsize=(8, 4.5))
+ax.scatter(puntos[{x_repr}], puntos[{y_repr}], alpha=0.65, color="#2563EB")
+ax.set_title({titulo_repr})
+ax.set_xlabel({x_repr})
+ax.set_ylabel({y_repr})
+fig.tight_layout()
+plt.show()
+'''
+    if not isinstance(y, str):
+        raise ValueError("Boxplot requiere una columna Y.")
+    return encabezado + f'''datos = df[[{x_repr}, {y_repr}]].copy()
+datos[{y_repr}] = pd.to_numeric(datos[{y_repr}], errors="coerce")
+datos = datos.dropna().copy()
+top = datos[{x_repr}].value_counts().head(15).index
+datos = datos[datos[{x_repr}].isin(top)]
+grupos = [datos.loc[datos[{x_repr}] == categoria, {y_repr}].to_numpy()
+          for categoria in datos[{x_repr}].drop_duplicates()]
+etiquetas = [str(categoria) for categoria in datos[{x_repr}].drop_duplicates()]
+fig, ax = plt.subplots(figsize=(8, 4.5))
+ax.boxplot(grupos, labels=etiquetas, patch_artist=True)
+ax.set_title({titulo_repr})
+ax.set_xlabel({x_repr})
+ax.set_ylabel({y_repr})
+fig.tight_layout()
+plt.show()
+'''
 
 
 # 5. Funciones para el informe en HTML:
+
+def _figura_a_base64(fig: Figure) -> str:
+    """Serializa una figura PNG y devuelve su contenido codificado en base64."""
+    # BytesIO mantiene la imagen en memoria; base64 permite incluirla dentro
+    # del propio HTML sin crear archivos PNG separados.
+    buffer = io.BytesIO()
+    fig.savefig(buffer, format="png", dpi=110, bbox_inches="tight")
+    return base64.b64encode(buffer.getvalue()).decode("ascii")
+
+def _valor_html(valor: Any) -> str:
+    """Convierte un valor de métrica en HTML legible y con texto escapado."""
+    # Convierte distintos tipos de resultados (tablas, listas y valores simples)
+    # a HTML. `escape=True` y html.escape evitan interpretar texto como etiquetas HTML.
+    if isinstance(valor, pd.DataFrame):
+        if valor.empty:
+            return "<p class='muted'>Sin datos para mostrar.</p>"
+        return valor.to_html(index=False, border=0, classes="tabla", na_rep="—", escape=True)
+    if isinstance(valor, pd.Series):
+        return valor.to_frame().to_html(border=0, classes="tabla", na_rep="—", escape=True)
+    if isinstance(valor, Mapping):
+        return "<dl>" + "".join(
+            f"<dt>{html.escape(str(k))}</dt><dd>{_valor_html(v)}</dd>" for k, v in valor.items()
+        ) + "</dl>"
+    if isinstance(valor, Sequence) and not isinstance(valor, (str, bytes, bytearray)):
+        return "<ul>" + "".join(f"<li>{_valor_html(v)}</li>" for v in valor) + "</ul>"
+    if valor is None:
+        return "<span class='muted'>—</span>"
+    if isinstance(valor, (float, np.floating)):
+        return html.escape(f"{float(valor):,.3f}")
+    return html.escape(str(valor))
 
 def generar_informe(
     nombre: str,
@@ -61,8 +460,46 @@ def generar_informe(
 ) -> str:
     # TODO(Noel): docstring
     # TODO Rol 3: reemplazar por el informe completo con tablas y figuras en base64
-    return (
-        '<!DOCTYPE html><html lang="es"><meta charset="utf-8">'
-        f"<h1>Informe DataLizer · {nombre}</h1></html>"
-    )
+     # Normalizamos argumentos opcionales para poder trabajar con diccionarios
+    # y listas vacíos cuando alguna etapa no tenga resultados.
+    ficha = ficha or {}
+    decision = decision or {}
+    metricas = metricas or {}
+    acciones = acciones or []
+    figuras = figuras or []
+    interpretacion = interpretacion or {}
+    perfil = decision.get("perfil", "generico")
+    origen = decision.get("origen", "usuario")
+    justificacion = interpretacion.get("resumen") or decision.get("justificacion") or "Análisis sin IA."
+
+    # Seleccionamos los datos básicos de la ficha para mostrarlos como tarjetas.
+    metadatos = {k: ficha.get(k) for k in ("filas", "columnas", "duplicados") if k in ficha}
+    if "tipos" in ficha:
+        metadatos["Tipos de columna"] = ficha["tipos"]
+    if "nulos" in ficha:
+        metadatos["Valores nulos por columna"] = ficha["nulos"]
+
+    # Cada métrica se convierte en una sección. Si es un DataFrame, se renderiza
+    # como tabla; si es un valor simple, como texto legible.
+    secciones_metricas = []
+    for clave, valor in metricas.items():
+        # El informe se centra en las tablas pequeñas y cifras del perfil;
+        # DataFrames grandes se muestran en tablas HTML desplazables.
+        titulo = html.escape(str(clave).replace("_", " ").capitalize())
+        secciones_metricas.append(f"<section><h3>{titulo}</h3>{_valor_html(valor)}</section>")
+
+    # Cada Figure se serializa como PNG base64 y queda dentro del HTML exportado.
+    # También se acepta (título, Figure) para que la interfaz pueda poner nombres.
+    imagenes = []
+    for indice, elemento in enumerate(figuras, start=1):
+        titulo_figura = f"Gráfico {indice}"
+        fig = elemento
+        if isinstance(elemento, tuple) and len(elemento) == 2:
+            titulo_figura, fig = elemento
+        if isinstance(fig, Figure):
+            imagenes.append(
+                f"<figure><figcaption>{html.escape(str(titulo_figura))}</figcaption>"
+                f"<img alt='{html.escape(str(titulo_figura))}' src='data:image/png;base64,{_figura_a_base64(fig)}'>"
+                "</figure>"
+            )
 
