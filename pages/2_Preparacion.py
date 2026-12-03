@@ -1,5 +1,11 @@
 import streamlit as st
 import pandas as pd
+from datos import crear_ficha, a_csv, a_excel
+
+# --- DEBO INTEGRAR ---
+# Cuando Rol 1 (Noel) termine `diagnosticar`, `limpiar`, `opciones_filtro` y `aplicar_filtros`
+# en datos.py, descomentar esta línea y reemplazar la lógica local de Pestañas 2, 3 y 4:
+# from datos import diagnosticar, limpiar, opciones_filtro, aplicar_filtros
 
 
 # ---- SECCIÓN 1: VALIDACIÓN DE LA SESIÓN Y LECTURA DEL DATASET ----
@@ -322,7 +328,7 @@ with st.container(key="lienzo_preparacion"):
     )
 
 
-    # ---- SECCIÓN 4: NAVEGACIÓN INTERNA POR PESTAÑAS ( son 4 pestañas)----
+    # ---- SECCIÓN 4: NAVEGACIÓN INTERNA POR PESTAÑAS (4 pestañas) ----
 
     tab_datos, tab_salud, tab_limpieza, tab_filtrar = st.tabs(
         [
@@ -375,24 +381,25 @@ with st.container(key="lienzo_preparacion"):
                 unsafe_allow_html=True,
             )
 
-            # --- DEBO INTEGRAR ---
-            # Rol 1 (Módulo de datos / perfilado): Me debe entregar la función `generar_ficha_tecnica(df_limpio)`
-            # (o `perfilar_columnas(df_limpio)`) para que coincida con la ficha que luego se envía a Gemini.
-            # Por ahora se arma directamente con pandas:
-            ficha = pd.DataFrame(
+            # Usa datos.crear_ficha(df_limpio) (Rol 1) y guarda la ficha actualizada en sesión
+            ficha_info = crear_ficha(df_limpio)
+            st.session_state["ficha"] = ficha_info
+
+            columnas = list(df_limpio.columns)
+            filas_totales = ficha_info["filas"]
+            ficha_tabla = pd.DataFrame(
                 {
-                    "Columna": df_limpio.columns,
-                    "Tipo de dato": df_limpio.dtypes.astype(str).values,
-                    "No nulos": df_limpio.notnull().sum().values,
-                    "Nulos": df_limpio.isnull().sum().values,
-                    "Valores únicos": df_limpio.nunique().values,
+                    "Columna": columnas,
+                    "Tipo": [ficha_info["tipos"].get(c, "categorica") for c in columnas],
+                    "No nulos": [filas_totales - ficha_info["nulos"].get(c, 0) for c in columnas],
+                    "Nulos": [ficha_info["nulos"].get(c, 0) for c in columnas],
+                    "Valores únicos": [ficha_info["unicos"].get(c, 0) for c in columnas],
                 }
             )
-            # Se usa "Columna" como índice para evitar la columna numérica automática (0, 1, 2...)
-            st.table(ficha.set_index("Columna"))
+            st.table(ficha_tabla.set_index("Columna"))
 
 
-    # --- PESTAÑA 2: SALUD DE LOS DATOS (DIAGNÓSTICO DE CALIDAD DICE CUANTOS NULOS, DUPLICADOS) ---
+    # --- PESTAÑA 2: SALUD DE LOS DATOS ---
     with tab_salud:
         with st.container(key="caja_diagnostico"):
             st.markdown(
@@ -413,12 +420,11 @@ with st.container(key="lienzo_preparacion"):
             )
 
             # --- DEBO INTEGRAR ---
-            # Rol 1 / Rol 2 (Diagnóstico de calidad): Me deben entregar la función `diagnosticar_datos(df_limpio)`
-            # que devuelva nulos, duplicados, columnas constantes y posibles valores atípicos.
-            # Por ahora se calculan los 3 indicadores básicos con pandas:
-            total_nulos = int(df_limpio.isnull().sum().sum())
-            filas_duplicadas = int(df_limpio.duplicated().sum())
-            cols_constantes = [col for col in df_limpio.columns if df_limpio[col].nunique(dropna=True) <= 1]
+            # Conectar `diagnosticar(df_limpio)` cuando Rol 1 la implemente en datos.py.
+            ficha_actual = st.session_state.get("ficha") or crear_ficha(df_limpio)
+            total_nulos = sum(ficha_actual["nulos"].values())
+            filas_duplicadas = ficha_actual["duplicados"]
+            cols_constantes = [col for col, u in ficha_actual["unicos"].items() if u <= 1]
 
             st.session_state["problemas"] = {
                 "nulos": total_nulos,
@@ -468,7 +474,7 @@ with st.container(key="lienzo_preparacion"):
                 st.warning(f"Columnas con un solo valor único (constantes): **{', '.join(cols_constantes)}**")
 
 
-    # --- PESTAÑA 3: LIMPIEZA (PERMITE LIMPIEAR MEDIANTE BOTONES Y GUARDA HISTORIAL DE CAMBIOS QUE SE PUEDEN LIMPIAR) ---
+    # --- PESTAÑA 3: LIMPIEZA ---
     with tab_limpieza:
         col_izq, col_der = st.columns([1.45, 1], gap="large")
 
@@ -498,16 +504,13 @@ with st.container(key="lienzo_preparacion"):
                     )
                 with c_btn:
                     if st.button("Aplicar", key="btn_limp_1", use_container_width=True):
-                        # --- DEBO INTEGRAR ---
-                        # Rol 2 (Limpieza de datos): Me debe entregar `eliminar_duplicados(df_limpio)`
-                        # (o `aplicar_limpieza(df_limpio, "duplicados")`).
-                        # Por ahora se ejecuta directo con pandas:
                         antes = len(df_limpio)
                         df_nuevo = df_limpio.drop_duplicates().reset_index(drop=True)
                         eliminadas = antes - len(df_nuevo)
 
                         st.session_state["df_limpio"] = df_nuevo
                         st.session_state["df_trabajo"] = df_nuevo.copy()
+                        st.session_state["ficha"] = crear_ficha(df_nuevo)
                         st.session_state["acciones"].append(f"Duplicados eliminados ({eliminadas} filas)")
                         st.rerun()
 
@@ -524,10 +527,6 @@ with st.container(key="lienzo_preparacion"):
                     )
                 with c_btn:
                     if st.button("Aplicar", key="btn_limp_2", use_container_width=True):
-                        # --- DEBO INTEGRAR ---
-                        # Rol 2 (Limpieza de datos): Me debe entregar `imputar_nulos_numericos(df_limpio)`
-                        # (o `aplicar_limpieza(df_limpio, "nulos_numericos")`).
-                        # Por ahora se rellena con la mediana:
                         df_nuevo = df_limpio.copy()
                         cols_num = df_nuevo.select_dtypes(include="number").columns
                         for c in cols_num:
@@ -536,6 +535,7 @@ with st.container(key="lienzo_preparacion"):
 
                         st.session_state["df_limpio"] = df_nuevo
                         st.session_state["df_trabajo"] = df_nuevo.copy()
+                        st.session_state["ficha"] = crear_ficha(df_nuevo)
                         st.session_state["acciones"].append("Nulos numéricos rellenados con la mediana")
                         st.rerun()
 
@@ -552,10 +552,6 @@ with st.container(key="lienzo_preparacion"):
                     )
                 with c_btn:
                     if st.button("Aplicar", key="btn_limp_3", use_container_width=True):
-                        # --- DEBO INTEGRAR ---
-                        # Rol 2 (Limpieza de datos): Me debe entregar `imputar_nulos_texto(df_limpio)`
-                        # (o `aplicar_limpieza(df_limpio, "nulos_texto")`).
-                        # Por ahora se reemplaza por "Sin dato":
                         df_nuevo = df_limpio.copy()
                         cols_txt = df_nuevo.select_dtypes(exclude="number").columns
                         for c in cols_txt:
@@ -564,10 +560,11 @@ with st.container(key="lienzo_preparacion"):
 
                         st.session_state["df_limpio"] = df_nuevo
                         st.session_state["df_trabajo"] = df_nuevo.copy()
+                        st.session_state["ficha"] = crear_ficha(df_nuevo)
                         st.session_state["acciones"].append("Textos vacíos rellenados con 'Sin dato'")
                         st.rerun()
 
-            # Regla 4: borra cualquier fila que aún contenga valores faltantes
+            # Regla 4: Borra cualquier fila que aún contenga valores faltantes
             with st.container(key="regla_4"):
                 c_txt, c_btn = st.columns([3.2, 1], vertical_alignment="center")
                 with c_txt:
@@ -580,20 +577,17 @@ with st.container(key="lienzo_preparacion"):
                     )
                 with c_btn:
                     if st.button("Aplicar", key="btn_limp_4", use_container_width=True):
-                        # --- DEBO INTEGRAR ---
-                        # Rol 2 (Limpieza de datos): Me debe entregar `eliminar_filas_nulas(df_limpio)`
-                        # (o `aplicar_limpieza(df_limpio, "eliminar_nulos")`).
-                        # Por ahora se usa dropna() directo:
                         antes = len(df_limpio)
                         df_nuevo = df_limpio.dropna().reset_index(drop=True)
                         eliminadas = antes - len(df_nuevo)
 
                         st.session_state["df_limpio"] = df_nuevo
                         st.session_state["df_trabajo"] = df_nuevo.copy()
+                        st.session_state["ficha"] = crear_ficha(df_nuevo)
                         st.session_state["acciones"].append(f"Filas con nulos eliminadas ({eliminadas} filas)")
                         st.rerun()
 
-        # Columna derecha: es el Historial de transformaciones aplicadas y botón de restauración
+        # Columna derecha: Historial de transformaciones aplicadas y botón de restauración
         with col_der:
             with st.container(key="caja_historial_dark"):
                 acciones = st.session_state.get("acciones", [])
@@ -673,6 +667,7 @@ with st.container(key="lienzo_preparacion"):
                     df_orig = st.session_state["df_original"]
                     st.session_state["df_limpio"] = df_orig.copy()
                     st.session_state["df_trabajo"] = df_orig.copy()
+                    st.session_state["ficha"] = crear_ficha(df_orig)
                     st.session_state["acciones"] = []
                     st.rerun()
 
@@ -704,8 +699,7 @@ with st.container(key="lienzo_preparacion"):
             df_filtrado = df_limpio.copy()
 
             # --- DEBO INTEGRAR ---
-            # Rol 2 (Filtrado de datos): Si arman `filtrar_dataset(df_limpio, filtros)`, conectar aquí.
-            # Ojo: Actualmente solo filtra por una columna a la vez (numérica por rango o texto por lista):
+            # Conectar `opciones_filtro` y `aplicar_filtros` cuando Rol 1 los implemente en datos.py.
             if col_elegida != "(Sin filtro)":
                 if pd.api.types.is_numeric_dtype(df_limpio[col_elegida]):
                     val_min = float(df_limpio[col_elegida].min())
@@ -733,11 +727,12 @@ with st.container(key="lienzo_preparacion"):
             else:
                 st.session_state["filtros"] = {}
 
-            # Se guarda en df_trabajo porque esa es la tabla que consume pages/3_Analisis.py
+            # Se guarda en df_trabajo y se actualiza ficha para que Análisis reciba exactamente lo filtrado
             st.session_state["df_trabajo"] = df_filtrado
+            st.session_state["ficha"] = crear_ficha(df_filtrado)
 
         with st.container(key="caja_resultado_descarga"):
-            col_resumen, col_descarga = st.columns([2, 1], vertical_alignment="center")
+            col_resumen, col_csv, col_xlsx = st.columns([1.8, 1, 1], vertical_alignment="center")
 
             with col_resumen:
                 st.markdown(
@@ -757,14 +752,22 @@ with st.container(key="lienzo_preparacion"):
                     unsafe_allow_html=True,
                 )
 
-            with col_descarga:
-                csv_bytes = df_filtrado.to_csv(index=False).encode("utf-8")
+            with col_csv:
                 st.download_button(
-                    label="Descargar CSV limpio",
-                    data=csv_bytes,
+                    label="Descargar CSV",
+                    data=a_csv(df_filtrado),
                     file_name=f"limpio_{nombre}.csv",
                     mime="text/csv",
                     type="primary",
+                    use_container_width=True,
+                )
+
+            with col_xlsx:
+                st.download_button(
+                    label="Descargar Excel",
+                    data=a_excel(df_filtrado),
+                    file_name=f"limpio_{nombre}.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     use_container_width=True,
                 )
 
