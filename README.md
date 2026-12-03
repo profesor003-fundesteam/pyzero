@@ -47,7 +47,9 @@ TODO
 
 ### Rol 2 · Análisis estadístico y perfiles
 
-TODO
+Implementé `analisis.py`, el módulo que calcula las métricas de los tres perfiles de DataLizer. El perfil genérico resume los datos con estadísticas, frecuencias y correlaciones e identifica valores atípicos con el método IQR. El perfil temporal calcula la media móvil, los cambios porcentuales y la tendencia. El perfil comercial calcula el total de ventas, el ticket promedio y qué categorías concentran la mayor parte de las ventas mediante el análisis de Pareto.
+
+También implementé `agrupar()`, que usa el módulo de gráficos para resumir datos por fecha o categoría. Preparé las especificaciones de gráficos de cada perfil y probé los cálculos con los CSV de la galería.
 
 ### Rol 3 · Visualización, código e informe
 
