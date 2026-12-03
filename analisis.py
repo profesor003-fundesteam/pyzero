@@ -1,10 +1,19 @@
+import numpy as np
 import pandas as pd
+
+from datos import atipicos_iqr, detectar_tipos
 
 # 1. Funciones de estadística:
 
+
+def _numericas(df: pd.DataFrame) -> pd.DataFrame:
+    """Selecciona columnas de números reales."""
+    return df.select_dtypes(include=["integer", "floating"], exclude="timedelta")
+
+
 def estadisticas_descriptivas(df: pd.DataFrame) -> pd.DataFrame:
     """Devuelve conteo, media, mediana, desviación, mínimo, Q1, Q3 y máximo por columna numérica."""
-    numericas = df.select_dtypes(include=["integer", "floating"], exclude="timedelta")
+    numericas = _numericas(df)
     cuartiles = numericas.quantile([0.25, 0.75])
 
     return pd.DataFrame({
@@ -35,7 +44,7 @@ def frecuencias(df: pd.DataFrame, columna: str, top: int = 15) -> pd.DataFrame:
 
 def correlaciones(df: pd.DataFrame) -> pd.DataFrame:
     """Devuelve la matriz de Pearson, vacía si hay menos de dos columnas numéricas."""
-    numericas = df.select_dtypes(include=["integer", "floating"], exclude="timedelta")
+    numericas = _numericas(df)
     if numericas.shape[1] < 2:
         return pd.DataFrame()
     return numericas.corr(method="pearson")
@@ -100,8 +109,8 @@ def agrupar(
     return tabla.reset_index(drop=True)
 
 
-def _transformar_fecha(columna: pd.Series, transformacion: str) -> pd.Series:
-    """Obtiene el día de la semana, el mes o el año de cada fecha."""
+def _convertir_fechas(columna: pd.Series) -> pd.Series:
+    """Convierte fechas y deja como vacías las entradas inválidas."""
     mensaje = f"La columna «{columna.name}» debe contener fechas válidas."
     if pd.api.types.is_numeric_dtype(columna):
         raise ValueError(mensaje)
@@ -112,77 +121,218 @@ def _transformar_fecha(columna: pd.Series, transformacion: str) -> pd.Series:
         raise ValueError(mensaje) from error
     if fechas.isna().all() and columna.notna().any():
         raise ValueError(mensaje)
+    return fechas
 
+
+def _transformar_fecha(columna: pd.Series, transformacion: str) -> pd.Series:
+    """Obtiene el día de la semana, el mes o el año de cada fecha."""
+    fechas = _convertir_fechas(columna)
     if transformacion == "dia_semana":
         return fechas.dt.dayofweek
     if transformacion == "mes":
         return fechas.dt.strftime("%Y-%m")
     return fechas.dt.year.astype("Int64")
 
+
 # 3. Funciones de perfiles de dominio:
 
-def calcular_generico(df: pd.DataFrame, roles: dict[str,str]) -> dict:
-    """Función que aplica el análisis al perfil de dominio genérico"""
-    # TODO Rol 2: reemplazar los valores de ejemplo por cálculos reales
+def _columna_rol(df: pd.DataFrame, roles: dict[str, str], rol: str) -> str:
+    """Devuelve la columna asignada a un rol utilizado por el perfil."""
+    columna = roles.get(rol)
+    if columna is None or columna not in df.columns:
+        raise ValueError(f"Selecciona una columna existente para el rol «{rol}».")
+    return columna
+
+
+def _medida(df: pd.DataFrame, roles: dict[str, str], rol: str) -> pd.Series:
+    """Devuelve los valores numéricos de la columna asignada al rol."""
+    columna = _columna_rol(df, roles, rol)
+    serie = df[columna]
+    if not pd.api.types.is_any_real_numeric_dtype(serie):
+        raise ValueError(f"La columna «{columna}» del rol «{rol}» debe ser numérica.")
+    return serie
+
+
+def _especificacion(
+    tipo: str,
+    x: str,
+    titulo: str,
+    *,
+    y: str | None = None,
+    transformacion: str = "ninguna",
+    agregacion: str = "ninguna",
+) -> dict:
+    """Devuelve una especificación plana del catálogo de gráficos."""
     return {
-        "descriptivas": pd.DataFrame(),
-        "frecuencias": {},
-        "correlaciones": pd.DataFrame(),
-        "atipicos": pd.DataFrame(columns=["columna","cantidad","porcentaje"])
+        "tipo": tipo,
+        "x": x,
+        "transformacion": transformacion,
+        "y": y,
+        "agregacion": agregacion,
+        "titulo": titulo,
     }
+
+
+def calcular_generico(df: pd.DataFrame, roles: dict[str, str]) -> dict:
+    """Devuelve descriptivas, frecuencias, correlaciones y atipicos por IQR."""
+    descriptivas = estadisticas_descriptivas(df)
+    tipos = detectar_tipos(df)
+    resumen_atipicos = []
+    for columna, presentes in descriptivas["conteo"].items():
+        cantidad = int(atipicos_iqr(df[columna]).sum()) if presentes else 0
+        porcentaje = cantidad / presentes * 100 if presentes else 0.0
+        resumen_atipicos.append((columna, cantidad, porcentaje))
+
+    return {
+        "descriptivas": descriptivas,
+        "frecuencias": {
+            columna: frecuencias(df, columna)
+            for columna, tipo in tipos.items()
+            if tipo == "categorica"
+        },
+        "correlaciones": correlaciones(df),
+        "atipicos": pd.DataFrame(
+            resumen_atipicos, columns=["columna", "cantidad", "porcentaje"]
+        ),
+    }
+
 
 def graficos_generico(df: pd.DataFrame, roles: dict[str, str]) -> list[dict]:
-    """Función que devuelve una lista de especificaciones de gráfico como diccionarios planos
-    para el perfil genérico"""
-    # TODO Rol 2: reemplazar por las especificaciones de los gráficos fijos
-    return [] 
+    """Devuelve histogramas y barras de frecuencia para columnas con datos."""
+    numericas = _numericas(df).dropna(axis="columns", how="all").columns[:4]
+    categoricas = [
+        columna for columna, tipo in detectar_tipos(df).items()
+        if tipo == "categorica" and df[columna].notna().any()
+    ][:2]
+    return [
+        _especificacion("histograma", columna, f"Distribución de {columna}")
+        for columna in numericas
+    ] + [
+        _especificacion("barras", columna, f"Frecuencia de {columna}", agregacion="conteo")
+        for columna in categoricas
+    ]
+
 
 def calcular_temporal(df: pd.DataFrame, roles: dict[str, str]) -> dict:
-    """Función que aplica el análisis al perfil de dominio temporal"""
-    # TODO Rol 2: reemplazar los valores de ejemplo por cálculos reales
+    """Devuelve la serie, su periodo, cambio porcentual, extremos, volatilidad y pendiente."""
+    columna_fecha = _columna_rol(df, roles, "fecha")
+    observaciones = pd.DataFrame({
+        "fecha": _convertir_fechas(df[columna_fecha]),
+        "valor": _medida(df, roles, "valor"),
+    }).dropna()
+    dias = observaciones["fecha"].dt.normalize().drop_duplicates().sort_values()
+    separacion = dias.diff().median()
+    periodo = "D"
+    if separacion >= pd.Timedelta(days=28):
+        periodo = "ME"
+    elif separacion >= pd.Timedelta(days=7):
+        periodo = "W"
+
+    valores = observaciones.resample(periodo, on="fecha")["valor"].mean()
+    observados = valores.dropna()
+    serie = pd.DataFrame({
+        "valor": valores,
+        "media_movil": valores.rolling(7, min_periods=1).mean(),
+    }).dropna(subset=["valor"]).reset_index(names="fecha")
+
+    cambio = pendiente = None
+    maximo = {"fecha": None, "valor": None}
+    minimo = {"fecha": None, "valor": None}
+    if not observados.empty:
+        maximo = {"fecha": observados.idxmax(), "valor": float(observados.max())}
+        minimo = {"fecha": observados.idxmin(), "valor": float(observados.min())}
+    if len(observados) > 1:
+        primero = observados.iloc[0]
+        if primero != 0:
+            cambio = float((observados.iloc[-1] / primero - 1) * 100)
+        periodos = np.flatnonzero(valores.notna().to_numpy())
+        pendiente = float(np.polyfit(periodos, observados.to_numpy(dtype=float), 1)[0])
+
+    previo = valores.shift().replace(0, np.nan)
+    cambios = (valores / previo - 1) * 100
+    volatilidad = cambios.std()
     return {
-        "periodo": "D",
-        "serie": pd.DataFrame(columns=["fecha","valor","media_movil"]),
-        "cambio_porcentual": 0.0,
-        "maximo": {"fecha": None, "valor": 0.0},
-        "minimo": {"fecha": None, "valor": 0.0},
-        "volatilidad": 0.0,
-        "pendiente": 0.0,
+        "periodo": periodo,
+        "serie": serie,
+        "cambio_porcentual": cambio,
+        "maximo": maximo,
+        "minimo": minimo,
+        "volatilidad": float(volatilidad) if pd.notna(volatilidad) else None,
+        "pendiente": pendiente,
     }
 
+
 def graficos_temporal(df: pd.DataFrame, roles: dict[str, str]) -> list[dict]:
-    """Función que devuelve una lista de especificaciones de gráfico como diccionarios planos
-    para el perfil temporal"""
-    # TODO Rol 2: reemplazar por las especificaciones de los gráficos fijos
-    return [] 
+    """Devuelve la especificación de barras para el promedio por mes."""
+    fecha = _columna_rol(df, roles, "fecha")
+    valor = _columna_rol(df, roles, "valor")
+    return [
+        _especificacion(
+            "barras", fecha, f"Promedio mensual de {valor}",
+            y=valor, transformacion="mes", agregacion="promedio",
+        ),
+    ]
 
 
 def calcular_comercial(df: pd.DataFrame, roles: dict[str, str]) -> dict:
-    """Función que aplica el análisis al perfil de dominio comercial"""
-    # TODO Rol 2: reemplazar los valores de ejemplo por cálculos reales
+    """Devuelve total, ticket promedio, participación, Pareto y agrupaciones opcionales."""
+    montos = _medida(df, roles, "monto")
+    monto = montos.name
+    categoria = _columna_rol(df, roles, "categoria")
+    fecha, segmento = roles.get("fecha"), roles.get("segmento")
+
+    por_categoria = agrupar(df, categoria, y=monto, agregacion="suma", top=None)
+    subtotal = por_categoria["valor"].sum()
+    base_participacion = subtotal if subtotal != 0 else np.nan
+    por_categoria["participacion"] = por_categoria["valor"] / base_participacion * 100
+
+    pareto = pd.DataFrame(columns=["grupo", "valor", "porcentaje_acumulado"])
+    categorias_80 = 0
+    if subtotal > 0 and por_categoria["valor"].ge(0).all():
+        pareto = por_categoria[["grupo", "valor"]].assign(
+            porcentaje_acumulado=por_categoria["participacion"].cumsum()
+        )
+        categorias_80 = int(pareto["valor"].cumsum().searchsorted(subtotal * 0.8)) + 1
+
+    ticket = montos.mean()
     return {
-        "total": 0.0,
-        "ticket_promedio": 0.0,
-        "por_categoria": pd.DataFrame(columns=["grupo","valor","participacion"]),
-        "pareto": pd.DataFrame(columns=["grupo","valor","porcentaje_acumulado"]),
-        "categorias_80": 0,
-        "por_dia_semana": None,
-        "por_mes": None,
-        "por_segmento": None,
+        "total": float(montos.sum()),
+        "ticket_promedio": float(ticket) if pd.notna(ticket) else None,
+        "por_categoria": por_categoria,
+        "pareto": pareto,
+        "categorias_80": categorias_80,
+        "por_dia_semana": agrupar(df, fecha, "dia_semana", monto, "suma") if fecha else None,
+        "por_mes": agrupar(df, fecha, "mes", monto, "suma") if fecha else None,
+        "por_segmento": agrupar(df, segmento, y=monto, agregacion="suma", top=None) if segmento else None,
     }
 
+
 def graficos_comercial(df: pd.DataFrame, roles: dict[str, str]) -> list[dict]:
-    """Función que devuelve una lista de especificaciones de gráfico como diccionarios planos
-    para el perfil comercial"""
-    # TODO Rol 2: reemplazar por las especificaciones de los gráficos fijos
-    return [] 
+    """Devuelve las especificaciones de ventas por categoría, día y segmento."""
+    monto = _columna_rol(df, roles, "monto")
+    categoria = _columna_rol(df, roles, "categoria")
+    especificaciones = [
+        _especificacion("barras", categoria, "Total por categoría", y=monto, agregacion="suma"),
+    ]
+    if roles.get("fecha"):
+        especificaciones.append(_especificacion(
+            "barras", _columna_rol(df, roles, "fecha"), "Total por día de la semana",
+            y=monto, transformacion="dia_semana", agregacion="suma",
+        ))
+    if roles.get("segmento"):
+        especificaciones.append(_especificacion(
+            "barras", _columna_rol(df, roles, "segmento"), "Total por segmento",
+            y=monto, agregacion="suma",
+        ))
+    return especificaciones
+
 
 # 4. Registro de los perfiles de dominio:
 
 PERFILES = {
-        "generico": {
+    "generico": {
         "roles": {},
-        "enfoque_ia": "",
+        "enfoque_ia": "Distribución de las variables, correlaciones y valores atípicos",
         "calcular": calcular_generico,
         "graficos": graficos_generico,
     },
@@ -192,7 +342,7 @@ PERFILES = {
             "valor": {"tipo": "numerica", "obligatorio": True},
             "volumen": {"tipo": "numerica", "obligatorio": False},
         },
-        "enfoque_ia": "",
+        "enfoque_ia": "Evolución en el tiempo, tendencia y variación entre periodos",
         "calcular": calcular_temporal,
         "graficos": graficos_temporal,
     },
