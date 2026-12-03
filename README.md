@@ -47,7 +47,9 @@ TODO
 
 ### Rol 2 · Análisis estadístico y perfiles
 
-TODO
+Mi parte en DataLizer fue desarrollar `analisis.py`, donde hice los cálculos para los tres perfiles. En el genérico resumí los datos con estadísticas, frecuencias y correlaciones y usé el método IQR para detectar valores atípicos. El temporal incluye la media móvil, los cambios porcentuales y la tendencia, y el comercial reúne el total de ventas, el ticket promedio y el análisis de Pareto para ver qué categorías concentran más ventas.
+
+También hice la función `agrupar()` para que el módulo de gráficos pueda resumir los datos por fecha o categoría, preparé las especificaciones de gráficos de cada perfil y probé los cálculos con los CSV de la galería.
 
 ### Rol 3 · Visualización, código e informe
 
