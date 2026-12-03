@@ -33,7 +33,7 @@ TODO
 
 - Rol 2 · Análisis estadístico y perfiles: Desiree
 
-- Rol 3 · Visualización, código e informe: (nombre)
+- Rol 3 · Visualización, código e informe: Adrian
 
 - Rol 4 · IA y presentación: (nombre)
 
@@ -53,7 +53,9 @@ También hice la función `agrupar()` para que el módulo de gráficos pueda res
 
 ### Rol 3 · Visualización, código e informe
 
-TODO
+Mi parte en DataLizer fue desarrollar `graficos.py`. Implementé la validación de las especificaciones y los gráficos del catálogo, además de gráficos especiales para los perfiles comercial y temporal. Para agrupar los datos, conecté este módulo con `agrupar()` de `analisis.py`.
+
+También preparé la generación de código Python para los gráficos y la creación del informe HTML con tablas y figuras. Durante la integración corregí el manejo de fechas, el conteo en gráficos de barras, las etiquetas de los diagramas de caja y la salida del informe.
 
 ### Rol 4 · IA y presentación
 
