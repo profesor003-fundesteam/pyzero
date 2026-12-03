@@ -23,7 +23,7 @@ VALORES_INICIALES = {
     "metricas": None,
     "figuras": [],
     "figuras_pedidas": [],
-    "interpretacion": None,
+    "interpretacion": None, 
 }
 
 # Inicializa el estado de sesión sin pisar valores ya cargados en recargas de página
