@@ -1,27 +1,26 @@
-import base64
-import io
 import streamlit as st
 import pandas as pd
 from matplotlib.figure import Figure
 
+from datos import crear_ficha, detectar_tipos
+from analisis import PERFILES, estadisticas_descriptivas
+from graficos import validar_especificacion, graficar, generar_codigo, generar_informe
+
 # --- DEBO INTEGRAR ---
-# debo borrar estas importaciones cuando cada rol suba sus módulos oficiales a main y dejar:
-# Rol 1 (datos.py): crear_ficha, detectar_tipos
-# Rol 2 (analisis.py): PERFILES, calcular_perfil, graficos_perfil
-# Rol 3 (graficos.py): validar_especificacion, graficar, graficos_especiales, generar_codigo, generar_informe
+# quitar comentario cuando Rol 2, Rol 3 y Rol 4 terminen estas funciones:
+# Rol 2 (analisis.py): calcular_perfil, graficos_perfil
+# Rol 3 (graficos.py): graficos_especiales
 # Rol 4 (ia.py): crear_cliente, proponer_perfil, interpretar, traducir_pedido
 
 
 # ---- SECCIÓN 1: VALIDACIÓN DE SESIÓN Y LECTURA DEL DATASET DE TRABAJO ----
 
-# Evita ejecutar la vista si el usuario entró directo por URL sin cargar ni preparar un dataset igual que en preparación
 if "df_trabajo" not in st.session_state or st.session_state["df_trabajo"] is None:
     st.warning("Primero elige y prepara un dataset antes de pasar al análisis.")
     if st.button("Volver a Inicio", type="primary"):
         st.switch_page("pages/1_Inicio.py")
     st.stop()
 
-# Lectura del DataFrame limpio/filtrado y metadatos acumulados en sesión
 df_trabajo = st.session_state["df_trabajo"]
 nombre = st.session_state.get("nombre_dataset", "Dataset")
 contexto_usuario = st.session_state.get("contexto", "")
@@ -30,232 +29,19 @@ filtros_activos = st.session_state.get("filtros", {})
 clave_api = st.session_state.get("clave_api", "")
 idioma_ia = st.session_state.get("idioma_ia", "es")
 
-# Evita errores al calcular estadísticas o gráficos si un filtro dejó la tabla con 0 filas
 if df_trabajo.empty:
     st.error("El dataset filtrado quedó sin filas. Ajusta los filtros en Preparación.")
     if st.button("Volver a Preparación", type="primary"):
         st.switch_page("pages/2_Preparacion.py")
     st.stop()
 
-
-# ---- SECCIÓN 2: RESPALDOS LOCALES DE NÚCLEO (PARA EJECUCIÓN AUTÓNOMA) ----
-# --- DEBO INTEGRAR ---
-# Todo este bloque de respaldos locales (_estilizar_ejes, _dibujar_especificacion_local,
-# _generar_codigo_local y _generar_html_local) se elimina o reemplaza en cuanto Rol 2, Rol 3
-# y Rol 4 entreguen analisis.py, graficos.py e ia.py.
-
-PERFILES_DEF = {
-    "generico": {
-        "roles": {},
-        "enfoque_ia": "Distribución general, frecuencias y correlaciones entre variables",
-    },
-    "temporal": {
-        "roles": {
-            "fecha": {"tipo": "fecha", "obligatorio": True},
-            "valor": {"tipo": "numerica", "obligatorio": True},
-            "volumen": {"tipo": "numerica", "obligatorio": False},
-        },
-        "enfoque_ia": "Evolución temporal, media móvil, volatilidad y pendiente de tendencia",
-    },
-    "comercial": {
-        "roles": {
-            "monto": {"tipo": "numerica", "obligatorio": True},
-            "categoria": {"tipo": "categorica", "obligatorio": True},
-            "fecha": {"tipo": "fecha", "obligatorio": False},
-            "cantidad": {"tipo": "numerica", "obligatorio": False},
-            "segmento": {"tipo": "categorica", "obligatorio": False},
-        },
-        "enfoque_ia": "Concentración de ventas, análisis de Pareto y patrones semanales",
-    },
-}
-
-
-def _estilizar_ejes(ax, titulo: str, xlabel: str = "", ylabel: str = "") -> None:
-    """
-    Aplica la estética minimalista de DataLizer (sin bordes superior/derecho y rejilla suave) sobre un Axes.
-    Ojo: Respaldo local mientras Rol 3 entrega el estilizado oficial en `graficos.py`.
-    """
-    ax.set_title(titulo, fontsize=11.5, fontweight="bold", color="#111111", pad=12, loc="left")
-    if xlabel:
-        ax.set_xlabel(xlabel, fontsize=9.5, color="#64748B", labelpad=8)
-    if ylabel:
-        ax.set_ylabel(ylabel, fontsize=9.5, color="#64748B", labelpad=8)
-    ax.spines["top"].set_visible(False)
-    ax.spines["right"].set_visible(False)
-    ax.spines["left"].set_color("#CBD5E1")
-    ax.spines["bottom"].set_color("#CBD5E1")
-    ax.tick_params(colors="#475569", labelsize=8.5)
-    ax.grid(axis="y", linestyle="--", alpha=0.35, color="#CBD5E1")
-
-
-def _dibujar_especificacion_local(df: pd.DataFrame, espec: dict) -> Figure:
-    """
-    Construye una Figure de Matplotlib sin usar `pyplot` a partir de un diccionario de especificación.
-    Ojo: Respaldo local; aún no aplica transformaciones temporales (`dia_semana`, `mes`, `anio`) ni validaciones estrictas de Rol 3.
-    """
-    fig = Figure(figsize=(8, 4.2))
-    ax = fig.subplots()
-    tipo = espec["tipo"]
-    col_x = espec["x"]
-    col_y = espec.get("y")
-    titulo = espec.get("titulo", f"{tipo.capitalize()} de {col_x}")
-
-    if tipo == "histograma":
-        ax.hist(df[col_x].dropna(), bins=20, color="#111111", edgecolor="#ffffff", alpha=0.9)
-        _estilizar_ejes(ax, titulo, xlabel=col_x, ylabel="Frecuencia")
-
-    elif tipo == "dispersion" and col_y:
-        muestra = df[[col_x, col_y]].dropna().head(2000)
-        ax.scatter(muestra[col_x], muestra[col_y], color="#864e5a", alpha=0.75, edgecolors="#ffffff")
-        _estilizar_ejes(ax, titulo, xlabel=col_x, ylabel=col_y)
-
-    elif tipo == "boxplot" and col_y:
-        top_cats = df[col_x].dropna().value_counts().head(15).index.tolist()
-        grupos = [df[df[col_x] == cat][col_y].dropna().values for cat in top_cats]
-        ax.boxplot(grupos, tick_labels=[str(c) for c in top_cats])
-        ax.tick_params(axis="x", rotation=25)
-        _estilizar_ejes(ax, titulo, xlabel=col_x, ylabel=col_y)
-
-    elif tipo == "linea" and col_y:
-        serie = df[[col_x, col_y]].dropna().head(60)
-        ax.plot(serie[col_x].astype(str), serie[col_y].values, color="#111111", marker="o", markersize=3.5)
-        ax.tick_params(axis="x", rotation=30)
-        _estilizar_ejes(ax, titulo, xlabel=col_x, ylabel=col_y)
-
-    else:
-        if col_y and col_y in df.columns and pd.api.types.is_numeric_dtype(df[col_y]):
-            agg = espec.get("agregacion", "suma")
-            if agg == "promedio":
-                tabla = df.groupby(col_x)[col_y].mean().sort_values(ascending=False).head(15)
-            elif agg == "mediana":
-                tabla = df.groupby(col_x)[col_y].median().sort_values(ascending=False).head(15)
-            else:
-                tabla = df.groupby(col_x)[col_y].sum().sort_values(ascending=False).head(15)
-        else:
-            tabla = df[col_x].value_counts().head(15)
-
-        ax.bar(tabla.index.astype(str), tabla.values, color="#e3b09a", edgecolor="#111111", linewidth=0.8)
-        ax.tick_params(axis="x", rotation=25)
-        _estilizar_ejes(ax, titulo, xlabel=col_x, ylabel=col_y or "Conteo")
-
-    fig.tight_layout()
-    return fig
-
-
-def _generar_codigo_local(espec: dict, nombre_archivo: str) -> str:
-    """
-    Devuelve un snippet reproducible en pandas y Matplotlib equivalente al gráfico activo.
-    Ojo: Asume `pd.read_csv(nombre_archivo)`; si el usuario subió un `.xlsx`, tendrá que ajustar esa línea.
-    """
-    tipo = espec["tipo"]
-    col_x = espec["x"]
-    col_y = espec.get("y")
-    titulo = espec.get("titulo", "Gráfico DataLizer")
-
-    if tipo == "histograma":
-        return f"""import pandas as pd
-import matplotlib.pyplot as plt
-
-df = pd.read_csv("{nombre_archivo}")
-fig, ax = plt.subplots(figsize=(8, 4.5))
-ax.hist(df["{col_x}"].dropna(), bins=20, color="#111111", edgecolor="#ffffff")
-ax.set_title("{titulo}")
-ax.set_xlabel("{col_x}")
-ax.set_ylabel("Frecuencia")
-plt.tight_layout()
-plt.show()"""
-
-    if tipo == "dispersion" and col_y:
-        return f"""import pandas as pd
-import matplotlib.pyplot as plt
-
-df = pd.read_csv("{nombre_archivo}")
-fig, ax = plt.subplots(figsize=(8, 4.5))
-ax.scatter(df["{col_x}"], df["{col_y}"], color="#864e5a", alpha=0.75)
-ax.set_title("{titulo}")
-ax.set_xlabel("{col_x}")
-ax.set_ylabel("{col_y}")
-plt.tight_layout()
-plt.show()"""
-
-    if tipo == "linea" and col_y:
-        return f"""import pandas as pd
-import matplotlib.pyplot as plt
-
-df = pd.read_csv("{nombre_archivo}")
-fig, ax = plt.subplots(figsize=(8, 4.5))
-ax.plot(df["{col_x}"], df["{col_y}"], color="#111111", marker="o")
-ax.set_title("{titulo}")
-ax.set_xlabel("{col_x}")
-ax.set_ylabel("{col_y}")
-plt.tight_layout()
-plt.show()"""
-
-    return f"""import pandas as pd
-import matplotlib.pyplot as plt
-
-df = pd.read_csv("{nombre_archivo}")
-tabla = df.groupby("{col_x}")["{col_y}"].sum().sort_values(ascending=False).head(15) if "{col_y}" != "None" else df["{col_x}"].value_counts().head(15)
-
-fig, ax = plt.subplots(figsize=(8, 4.5))
-ax.bar(tabla.index.astype(str), tabla.values, color="#e3b09a", edgecolor="#111111")
-ax.set_title("{titulo}")
-ax.set_xlabel("{col_x}")
-ax.set_ylabel("{col_y or 'Conteo'}")
-plt.xticks(rotation=25, ha="right")
-plt.tight_layout()
-plt.show()"""
-
-
-def _generar_html_local(nombre_ds: str, df: pd.DataFrame, decision: dict, interpretacion: dict | None, figuras: list) -> str:
-    """
-    Arma un informe HTML autocontenido incrustando las figuras en base64 para que se abra sin archivos externos.
-    Ojo: Respaldo local; al integrar Rol 3 se reemplaza por `graficos.generar_informe(...)` que incluye ficha y limpieza.
-    """
-    imagenes_html = ""
-    for fig in figuras:
-        buf = io.BytesIO()
-        fig.savefig(buf, format="png", dpi=110, bbox_inches="tight")
-        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
-        imagenes_html += f'<div style="margin: 18px 0;"><img src="data:image/png;base64,{b64}" style="max-width:100%; border-radius:12px; border:1px solid #e2e8f0;"></div>'
-
-    resumen_ia = interpretacion.get("resumen", "Análisis ejecutado en modo sin IA.") if isinstance(interpretacion, dict) else "Análisis ejecutado en modo sin IA."
-    tabla_desc = df.describe().round(2).to_html(border=0)
-
-    return f"""<!DOCTYPE html>
-<html lang="es">
-<head>
-<meta charset="utf-8">
-<title>Informe DataLizer · {nombre_ds}</title>
-<style>
-  body {{ font-family: system-ui, -apple-system, sans-serif; color: #111111; max-width: 920px; margin: 40px auto; padding: 0 24px; line-height: 1.55; }}
-  .badge {{ background: #e3b09a; color: #111111; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; }}
-  .card {{ background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 16px; padding: 20px; margin: 20px 0; }}
-  table {{ width: 100%; border-collapse: collapse; font-size: 13px; }}
-  th {{ background: #ececec; text-align: left; padding: 10px; }}
-  td {{ border-bottom: 1px solid #e2e8f0; padding: 10px; }}
-</style>
-</head>
-<body>
-  <span class="badge">DATALIZER · PY:ZERO</span>
-  <h1>Informe de Análisis: {nombre_ds}</h1>
-  <p><strong>Filas analizadas:</strong> {df.shape[0]:,} &nbsp;|&nbsp; <strong>Columnas:</strong> {df.shape[1]} &nbsp;|&nbsp; <strong>Perfil activo:</strong> {decision.get("perfil", "generico").upper()}</p>
-  <div class="card">
-    <h2>Síntesis ejecutiva</h2>
-    <p>{resumen_ia}</p>
-  </div>
-  <h2>Estadísticas descriptivas</h2>
-  {tabla_desc}
-  <h2>Visualizaciones generadas</h2>
-  {imagenes_html if imagenes_html else "<p>No se adjuntaron figuras en esta sesión.</p>"}
-</body>
-</html>"""
+tipos_trabajo = detectar_tipos(df_trabajo)
 
 
 # Contenedor principal con bordes redondeados que envuelve toda la pantalla
 with st.container(key="lienzo_analisis"):
 
-    # ---- SECCIÓN 3: ENCABEZADO PRINCIPAL Y PÍLDORA DE ESTADO ----
+    # ---- SECCIÓN 2: ENCABEZADO PRINCIPAL Y PÍLDORA DE ESTADO ----
 
     decision_actual = st.session_state.get("decision") or {"perfil": "generico", "roles": {}, "origen": "generico"}
     perfil_tag = decision_actual.get("perfil", "generico").upper()
@@ -309,7 +95,7 @@ with st.container(key="lienzo_analisis"):
     )
 
 
-    # ---- SECCIÓN 4: ESTILOS CSS GENERALES DE LA PÁGINA ----
+    # ---- SECCIÓN 3: ESTILOS CSS GENERALES DE LA PÁGINA ----
 
     st.markdown(
         """
@@ -336,7 +122,6 @@ with st.container(key="lienzo_analisis"):
             align-items: center !important;
         }
 
-        /* Oculta la línea inferior completa de Streamlit y colorea solo el indicador activo */
         [data-testid="stTabs"] [data-baseweb="tab-border"] {
             display: none !important;
         }
@@ -571,7 +356,7 @@ with st.container(key="lienzo_analisis"):
             color: #64748B !important;
         }
 
-        /* Tarjetas de sugerencias de IA idénticas a las métricas de Panorama general */
+        /* Tarjetas de sugerencias de IA */
         div[class*="st-key-tarjeta_sug_"] {
             background-color: #f5f5f5 !important;
             border: none !important;
@@ -640,7 +425,7 @@ with st.container(key="lienzo_analisis"):
     )
 
 
-    # ---- SECCIÓN 5: NAVEGACIÓN INTERNA POR LAS 3 PESTAÑAS ----
+    # ---- SECCIÓN 4: NAVEGACIÓN INTERNA POR LAS 3 PESTAÑAS ----
 
     tab_resumen, tab_graficos, tab_cierre = st.tabs(
         [
@@ -651,11 +436,11 @@ with st.container(key="lienzo_analisis"):
     )
 
     cols_todas = df_trabajo.columns.tolist()
-    cols_numericas = df_trabajo.select_dtypes(include="number").columns.tolist()
-    cols_categoricas = df_trabajo.select_dtypes(exclude="number").columns.tolist()
+    cols_numericas = [c for c, t in tipos_trabajo.items() if t == "numerica"]
+    cols_categoricas = [c for c, t in tipos_trabajo.items() if t == "categorica"]
 
 
-    # --- PESTAÑA 1: RESUMEN Y MÉTRICAS (PERFIL + KPIs + ESTADÍSTICA DESCRIPTIVA) ---
+    # --- PESTAÑA 1: RESUMEN Y MÉTRICAS ---
     with tab_resumen:
         # Tarjeta 1: Configuración compacta del perfil y asignación de roles
         with st.container(key="caja_perfil_compacto"):
@@ -684,10 +469,8 @@ with st.container(key="lienzo_analisis"):
             with col_p_ia:
                 if st.button("Proponer con IA", key="btn_proponer_perfil", use_container_width=True):
                     # --- DEBO INTEGRAR ---
-                    # Rol 1 (datos.py) me debe dar `crear_ficha(df_trabajo)` para armar la ficha técnica.
-                    # Rol 4 (ia.py) me debe dar `crear_cliente(clave_api)` y `proponer_perfil(cliente, ficha, contexto_usuario)`.
-                    # Por ahora usa esta heurística local por nombres de columnas:
-                    tiene_fecha = any("date" in c.lower() or "fecha" in c.lower() for c in cols_todas)
+                    # Rol 4 (ia.py): `crear_cliente(clave_api)` y `proponer_perfil(cliente, crear_ficha(df_trabajo), contexto_usuario)`.
+                    tiene_fecha = any(t == "fecha" or "date" in c.lower() or "fecha" in c.lower() for c, t in tipos_trabajo.items())
                     tiene_monto = any(k in c.lower() for c in cols_numericas for k in ["total", "sales", "venta", "monto", "price"])
 
                     if tiene_monto and cols_categoricas:
@@ -695,7 +478,7 @@ with st.container(key="lienzo_analisis"):
                         roles_sug = {"monto": cols_numericas[0], "categoria": cols_categoricas[0]}
                         justificacion = "Se identificaron columnas de monto numérico y categorías comerciales."
                     elif tiene_fecha and cols_numericas:
-                        col_f = [c for c in cols_todas if "date" in c.lower() or "fecha" in c.lower()][0]
+                        col_f = [c for c, t in tipos_trabajo.items() if t == "fecha" or "date" in c.lower() or "fecha" in c.lower()][0]
                         perfil_sug = "temporal"
                         roles_sug = {"fecha": col_f, "valor": cols_numericas[0]}
                         justificacion = "Se identificó una serie cronológica con mediciones numéricas."
@@ -713,10 +496,10 @@ with st.container(key="lienzo_analisis"):
                     }
                     st.rerun()
 
-            # --- DEBO INTEGRAR ---
-            # Rol 2 (analisis.py) me debe dar el diccionario oficial `PERFILES` para reemplazar `PERFILES_DEF`.
-            opciones_perfil = ["generico", "temporal", "comercial"]
-            idx_perfil = opciones_perfil.index(decision_actual.get("perfil", "generico"))
+            # Usa el diccionario oficial `PERFILES` de analisis.py (Rol 2)
+            opciones_perfil = list(PERFILES.keys())
+            perfil_previo = decision_actual.get("perfil", "generico")
+            idx_perfil = opciones_perfil.index(perfil_previo) if perfil_previo in opciones_perfil else 0
             perfil_elegido = st.selectbox(
                 "Perfil activo",
                 options=opciones_perfil,
@@ -725,10 +508,10 @@ with st.container(key="lienzo_analisis"):
                     "generico": "Genérico (Estadística general y correlaciones)",
                     "temporal": "Temporal (Series de tiempo y media móvil)",
                     "comercial": "Comercial (Ventas, Pareto y patrones semanales)",
-                }[x],
+                }.get(x, x.capitalize()),
             )
 
-            roles_definidos = PERFILES_DEF[perfil_elegido]["roles"]
+            roles_definidos = PERFILES[perfil_elegido]["roles"]
             roles_confirmados = {}
 
             if roles_definidos:
@@ -749,7 +532,6 @@ with st.container(key="lienzo_analisis"):
                         if elegida != "(Ninguna)":
                             roles_confirmados[nombre_rol] = elegida
 
-            # Guarda la decisión actualizada para que el resto de tarjetas y pestañas reaccionen al instante
             st.session_state["decision"] = {
                 "perfil": perfil_elegido,
                 "roles": roles_confirmados,
@@ -757,9 +539,12 @@ with st.container(key="lienzo_analisis"):
                 "confianza": decision_actual.get("confianza", 1.0),
                 "justificacion": decision_actual.get("justificacion", ""),
             }
+            if perfil_elegido != perfil_previo:
+                st.rerun()
+
             if decision_actual.get("justificacion"):
                 st.caption(f"**Motivo:** {decision_actual['justificacion']}")
-
+                
         # Tarjeta 2: Panorama general (KPIs)
         with st.container(key="caja_kpis"):
             st.markdown(
@@ -780,9 +565,8 @@ with st.container(key="lienzo_analisis"):
             )
 
             # --- DEBO INTEGRAR ---
-            # Rol 2 (analisis.py) me debe dar `calcular_perfil(df_trabajo, perfil_elegido, roles_confirmados)`
-            # para calcular KPIs reales del dominio (Pareto, volatilidad, tendencia, etc.).
-            # Por ahora guarda conteos básicos en `metricas`:
+            # Rol 2 (analisis.py): conectar `calcular_perfil(df_trabajo, perfil_elegido, roles_confirmados)`
+            # cuando terminen Sección 3 de analisis.py.
             st.session_state["metricas"] = {
                 "filas": int(len(df_trabajo)),
                 "columnas": int(df_trabajo.shape[1]),
@@ -795,7 +579,7 @@ with st.container(key="lienzo_analisis"):
             c3.metric("Vars. categóricas", len(cols_categoricas))
             c4.metric("Perfil activo", perfil_elegido.capitalize())
 
-        # Tarjeta 3: Estadística descriptiva
+        # Tarjeta 3: Estadística descriptiva (usa `estadisticas_descriptivas` oficial de Rol 2)
         with st.container(key="caja_estadisticas"):
             st.markdown(
                 """
@@ -814,14 +598,14 @@ with st.container(key="lienzo_analisis"):
                 unsafe_allow_html=True,
             )
 
-            if cols_numericas:
-                resumen_num = df_trabajo[cols_numericas].describe().T.round(2)
+            resumen_num = estadisticas_descriptivas(df_trabajo).round(2)
+            if not resumen_num.empty:
                 st.table(resumen_num)
             else:
                 st.info("No hay columnas numéricas disponibles para calcular estadísticas descriptivas.")
 
 
-    # --- PESTAÑA 2: GRÁFICOS Y ASISTENTE VISUAL (PERFIL + CONSTRUCTOR + CHATBOT DE PEDIDOS) ---
+    # --- PESTAÑA 2: GRÁFICOS Y ASISTENTE VISUAL ---
     with tab_graficos:
         # Tarjeta 1: Gráficos fijos del perfil activo
         with st.container(key="caja_graficos_perfil"):
@@ -844,9 +628,7 @@ with st.container(key="lienzo_analisis"):
             st.caption("Visualizaciones base generadas automáticamente según el perfil activo, cada una con su código reproducible en Python.")
 
             # --- DEBO INTEGRAR ---
-            # Rol 2 (analisis.py) me debe dar `graficos_perfil(df_trabajo, perfil_elegido, roles_confirmados)`.
-            # Rol 3 (graficos.py) me debe dar `graficar(...)`, `graficos_especiales(...)` y `generar_codigo(...)`.
-            # Por ahora se dibujan 2 gráficos genéricos con el respaldo local:
+            # Reemplazar este bloque cuando Rol 2 termine `graficos_perfil(df_trabajo, perfil_elegido, roles_confirmados)`.
             figuras_perfil = []
             col_g1, col_g2 = st.columns(2, gap="large")
 
@@ -860,11 +642,11 @@ with st.container(key="lienzo_analisis"):
                         "agregacion": "ninguna",
                         "titulo": f"Distribución de {cols_numericas[0]}",
                     }
-                    fig1 = _dibujar_especificacion_local(df_trabajo, espec_1)
+                    fig1 = graficar(df_trabajo, espec_1)
                     st.pyplot(fig1)
                     figuras_perfil.append(fig1)
                     with st.expander("Ver código fuente"):
-                        st.code(_generar_codigo_local(espec_1, nombre), language="python")
+                        st.code(generar_codigo(espec_1, nombre), language="python")
 
             with col_g2:
                 if cols_categoricas and cols_numericas:
@@ -876,11 +658,11 @@ with st.container(key="lienzo_analisis"):
                         "agregacion": "suma",
                         "titulo": f"{cols_numericas[0]} por {cols_categoricas[0]}",
                     }
-                    fig2 = _dibujar_especificacion_local(df_trabajo, espec_2)
+                    fig2 = graficar(df_trabajo, espec_2)
                     st.pyplot(fig2)
                     figuras_perfil.append(fig2)
                     with st.expander("Ver código fuente"):
-                        st.code(_generar_codigo_local(espec_2, nombre), language="python")
+                        st.code(generar_codigo(espec_2, nombre), language="python")
                 elif len(cols_numericas) >= 2:
                     espec_2 = {
                         "tipo": "dispersion",
@@ -890,11 +672,11 @@ with st.container(key="lienzo_analisis"):
                         "agregacion": "ninguna",
                         "titulo": f"{cols_numericas[0]} vs {cols_numericas[1]}",
                     }
-                    fig2 = _dibujar_especificacion_local(df_trabajo, espec_2)
+                    fig2 = graficar(df_trabajo, espec_2)
                     st.pyplot(fig2)
                     figuras_perfil.append(fig2)
                     with st.expander("Ver código fuente"):
-                        st.code(_generar_codigo_local(espec_2, nombre), language="python")
+                        st.code(generar_codigo(espec_2, nombre), language="python")
 
             st.session_state["figuras"] = figuras_perfil
 
@@ -920,7 +702,6 @@ with st.container(key="lienzo_analisis"):
                 unsafe_allow_html=True,
             )
 
-            # 1. Tarjetas visuales con las sugerencias que devuelve `ia.interpretar`
             interp_actual = st.session_state.get("interpretacion")
             sugerencias_lista = interp_actual.get("sugerencias", []) if isinstance(interp_actual, dict) else []
             if sugerencias_lista:
@@ -957,7 +738,6 @@ with st.container(key="lienzo_analisis"):
                                 if st.button("Generar gráfico", key=f"btn_sug_{idx}", use_container_width=True):
                                     st.session_state["espec_explorada"] = espec_s
 
-            # 2. Controles del catálogo cerrado en 2 filas equilibradas
             fila1_c1, fila1_c2, fila1_c3 = st.columns(3, gap="medium")
             with fila1_c1:
                 tipo_sel = st.selectbox(
@@ -1011,22 +791,27 @@ with st.container(key="lienzo_analisis"):
                         "titulo": f"{tipo_sel.capitalize()} de {y_sel if y_sel != '(Ninguna)' else x_sel} por {x_sel}",
                     }
 
-            # 3. Renderizado del gráfico activo y su bloque de código reproducible
+            # Valida y dibuja con las funciones oficiales de graficos.py (Rol 3)
             espec_activa = st.session_state.get("espec_explorada")
+            if espec_activa and espec_activa.get("x") not in df_trabajo.columns:
+                st.session_state["espec_explorada"] = None
+                espec_activa = None
+
             if espec_activa:
                 st.markdown("<div style='margin-top: 1.25rem;'></div>", unsafe_allow_html=True)
-                try:
-                    # --- DEBO INTEGRAR ---
-                    # Rol 3 (graficos.py) me debe dar `validar_especificacion(espec_activa, ficha)`,
-                    # `graficar(df_trabajo, espec_activa)` y `generar_codigo(espec_activa, nombre)`.
-                    fig_custom = _dibujar_especificacion_local(df_trabajo, espec_activa)
-                    st.pyplot(fig_custom)
-                    st.session_state["figuras_pedidas"] = [fig_custom]
+                errores_espec = validar_especificacion(espec_activa, tipos_trabajo)
+                if errores_espec:
+                    st.error(f"Configuración incompatible: {errores_espec[0]}")
+                else:
+                    try:
+                        fig_custom = graficar(df_trabajo, espec_activa)
+                        st.pyplot(fig_custom)
+                        st.session_state["figuras_pedidas"] = [fig_custom]
 
-                    with st.expander("Ver código fuente", expanded=True):
-                        st.code(_generar_codigo_local(espec_activa, nombre), language="python")
-                except ValueError as err:
-                    st.error(f"No se pudo generar el gráfico: {err}")
+                        with st.expander("Ver código fuente", expanded=True):
+                            st.code(generar_codigo(espec_activa, nombre), language="python")
+                    except ValueError as err:
+                        st.error(f"No se pudo generar el gráfico: {err}")
 
         # Tarjeta 3: Asistente de gráficos con IA (Chatbot en lenguaje natural)
         with st.container(key="caja_chatbot_pedidos"):
@@ -1145,9 +930,7 @@ with st.container(key="lienzo_analisis"):
                 st.session_state["chat_analisis"].append({"role": "user", "content": texto_limpio})
 
                 # --- DEBO INTEGRAR ---
-                # Rol 1 (datos.py) me debe dar `crear_ficha(df_trabajo)`.
-                # Rol 4 (ia.py) me debe dar `crear_cliente(clave_api)` y `traducir_pedido(cliente, texto_limpio, ficha)`.
-                # Rol 3 (graficos.py) me debe dar `validar_especificacion(...)` para validar antes de graficar.
+                # Rol 4 (ia.py): `crear_cliente(clave_api)` y `traducir_pedido(cliente, texto_limpio, crear_ficha(df_trabajo))`.
                 if not clave_api:
                     respuesta_ia = (
                         "Configura tu clave de Gemini en la barra lateral para traducir pedidos en lenguaje natural. "
@@ -1173,16 +956,19 @@ with st.container(key="lienzo_analisis"):
             espec_desde_chat = st.session_state.get("espec_chat")
             if espec_desde_chat:
                 st.markdown("<div style='margin-top: 1.25rem;'></div>", unsafe_allow_html=True)
-                fig_chat = _dibujar_especificacion_local(df_trabajo, espec_desde_chat)
-                st.pyplot(fig_chat)
-                st.session_state["figuras_pedidas"] = [fig_chat]
-                with st.expander("Ver código fuente", expanded=True):
-                    st.code(_generar_codigo_local(espec_desde_chat, nombre), language="python")
+                errores_chat = validar_especificacion(espec_desde_chat, tipos_trabajo)
+                if errores_chat:
+                    st.error(errores_chat[0])
+                else:
+                    fig_chat = graficar(df_trabajo, espec_desde_chat)
+                    st.pyplot(fig_chat)
+                    st.session_state["figuras_pedidas"] = [fig_chat]
+                    with st.expander("Ver código fuente", expanded=True):
+                        st.code(generar_codigo(espec_desde_chat, nombre), language="python")
 
 
-    # --- PESTAÑA 3: CONCLUSIONES E INFORME (INTERPRETACIÓN EJECUTIVA + EXPORTACIÓN HTML) ---
+    # --- PESTAÑA 3: CONCLUSIONES E INFORME ---
     with tab_cierre:
-        # Tarjeta 1: Interpretación ejecutiva estilo asistente Notion / Arc
         with st.container(key="caja_interpretacion_ia"):
             col_i_tit, col_i_btn = st.columns([3.2, 1.2], vertical_alignment="center")
             with col_i_tit:
@@ -1209,9 +995,8 @@ with st.container(key="lienzo_analisis"):
             with col_i_btn:
                 if st.button("Explicar métricas", key="btn_interpretar_ia", use_container_width=True):
                     # --- DEBO INTEGRAR ---
-                    # Rol 4 (ia.py) me debe dar `crear_cliente(clave_api)` e
-                    # `interpretar(cliente, decision_actual, metricas, acciones_limpieza, idioma_ia)`
-                    # (que también devuelve `sugerencias` para las tarjetas de la pestaña Gráficos).
+                    # Rol 4 (ia.py): `crear_cliente(clave_api)` e
+                    # `interpretar(cliente, decision_actual, metricas, acciones_limpieza, idioma_ia)`.
                     sugerencias_demo = []
                     if cols_categoricas and cols_numericas:
                         sugerencias_demo.append(
@@ -1256,7 +1041,6 @@ with st.container(key="lienzo_analisis"):
 
             interp = st.session_state.get("interpretacion")
 
-            # Renderizado tipo hoja continua / Notion AI (sin cajas pesadas alrededor)
             if isinstance(interp, dict):
                 hallazgos = interp.get("hallazgos", [])
                 advertencias = interp.get("advertencias", [])
@@ -1367,17 +1151,18 @@ with st.container(key="lienzo_analisis"):
             )
 
             todas_figuras = st.session_state.get("figuras", []) + st.session_state.get("figuras_pedidas", [])
+            ficha_actual = st.session_state.get("ficha") or crear_ficha(df_trabajo)
+            metricas_actuales = st.session_state.get("metricas") or {}
+            interp_actual = st.session_state.get("interpretacion") if isinstance(st.session_state.get("interpretacion"), dict) else None
 
-            # --- DEBO INTEGRAR ---
-            # Rol 1 (datos.py) me debe dar `crear_ficha(df_trabajo)`.
-            # Rol 3 (graficos.py) me debe dar `generar_informe(nombre, ficha, decision_actual, metricas, acciones_limpieza, todas_figuras, interp_actual)`.
-            # Por ahora usa `_generar_html_local(...)`:
-            html_reporte = _generar_html_local(
-                nombre_ds=nombre,
-                df=df_trabajo,
+            html_reporte = generar_informe(
+                nombre=nombre,
+                ficha=ficha_actual,
                 decision=decision_actual,
-                interpretacion=st.session_state.get("interpretacion") if isinstance(st.session_state.get("interpretacion"), dict) else None,
+                metricas=metricas_actuales,
+                acciones=acciones_limpieza,
                 figuras=todas_figuras,
+                interpretacion=interp_actual,
             )
 
             col_volver, col_exportar = st.columns(2, gap="medium")
