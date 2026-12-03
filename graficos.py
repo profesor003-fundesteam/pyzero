@@ -98,6 +98,8 @@ def validar_especificacion(espec: dict, tipos: dict[str, str]) -> list[str]:
     if tipo == "barras":
         if not (es_categoria or es_fecha):
             errores.append("Barras requiere una columna categórica o de fecha como X.")
+        if es_fecha and transformacion == "ninguna":
+            errores.append("Barras requiere una transformación cuando X es una fecha.")
         if y is not None and tipo_y != "numerica":
             errores.append("Para barras, la columna Y debe ser numérica.")
         if agregacion not in {"suma", "promedio", "mediana", "conteo"}:
@@ -162,12 +164,18 @@ def graficar(df: pd.DataFrame, espec: dict) -> Figure:
         # Para barras y líneas, primero resumimos los datos por grupo (por ejemplo,
         # ventas por día de la semana) y luego dibujamos el resultado resumido.
         tabla = _agrupar_para_grafico(df, espec)
-        grupos = tabla["grupo"].astype(str).tolist()
+        if tipo == "linea" and transformacion == "ninguna":
+            grupos = pd.to_datetime(tabla["grupo"], errors="coerce")
+        else:
+            grupos = tabla["grupo"].astype(str).tolist()
         valores = pd.to_numeric(tabla["valor"], errors="coerce").fillna(0).to_numpy()
         if tipo == "barras":
             # Una barra representa el valor agregado de cada categoría o período.
             ax.bar(grupos, valores, color=_COLORES["azul"], width=0.72)
-            ax.set_ylabel(y or "Cantidad" if agregacion == "conteo" else f"{y} ({agregacion})")
+            ax.set_ylabel(
+                "Cantidad" if y is None or agregacion == "conteo"
+                else f"{y} ({agregacion})"
+            )
             if len(grupos) > 7:
                 ax.tick_params(axis="x", labelrotation=35)
                 for etiqueta in ax.get_xticklabels():
@@ -181,6 +189,8 @@ def graficar(df: pd.DataFrame, espec: dict) -> Figure:
                 for etiqueta in ax.get_xticklabels():
                     etiqueta.set_ha("right")
         ax.set_xlabel(_texto_eje_x(x, transformacion))
+        if transformacion == "ninguna":
+            fig.autofmt_xdate()
     elif tipo == "histograma":
         # Un histograma agrupa números en 20 intervalos y cuenta cuántos caen
         # en cada intervalo; así se ve la distribución de una columna numérica.
@@ -213,7 +223,7 @@ def graficar(df: pd.DataFrame, espec: dict) -> Figure:
         grupos = [trabajo.loc[trabajo[x] == categoria, y].to_numpy() for categoria in categorias]
         if not grupos:
             raise ValueError("No hay datos completos para construir el boxplot.")
-        ax.boxplot(grupos, labels=[str(c) for c in categorias], patch_artist=True,
+        ax.boxplot(grupos, tick_labels=[str(c) for c in categorias], patch_artist=True,
                    boxprops={"facecolor": _COLORES["azul_claro"], "color": _COLORES["azul"]},
                    medianprops={"color": _COLORES["rojo"], "linewidth": 1.5},
                    whiskerprops={"color": _COLORES["gris"]}, capprops={"color": _COLORES["gris"]})
@@ -344,9 +354,15 @@ df["_grupo"] = df[{x_repr}].dt.year
 orden = sorted(df["_grupo"].dropna().unique())
 '''
         else:
-            prep = f'''df["_grupo"] = df[{x_repr}]
-orden = None
-'''
+            if tipo == "linea":
+                prep = f'''df[{x_repr}] = pd.to_datetime(df[{x_repr}], errors="coerce")
+        df["_grupo"] = df[{x_repr}]
+        orden = sorted(df["_grupo"].dropna().unique())
+        '''
+            else:
+                prep = f'''df["_grupo"] = df[{x_repr}]
+        orden = None
+        '''
         # Si no se indica Y, o se pide conteo, contamos las filas de cada grupo.
         # Para las demás agregaciones aplicamos el método correspondiente a Y.
         if y is None or agg == "conteo":
@@ -365,12 +381,23 @@ else:
 fig, ax = plt.subplots(figsize=(8, 4.5))
 '''
         chart += 'ax.bar(tabla.index.astype(str), tabla.values, color="#2563EB")\n' if tipo == "barras" else 'ax.plot(tabla.index.astype(str), tabla.values, color="#2563EB", marker="o")\n'
+        if tipo == "barras":
+            chart += 'ax.bar(tabla.index.astype(str), tabla.values, color="#2563EB")\n'
+        elif trans == "ninguna":
+            chart += 'ax.plot(tabla.index, tabla.values, color="#2563EB", marker="o")\n'
+        else:
+            chart += 'ax.plot(tabla.index.astype(str), tabla.values, color="#2563EB", marker="o")\n'
         ylabel = "Cantidad" if y is None or agg == "conteo" else f"{y} ({agg})"
+        ajuste_fechas = (
+            "fig.autofmt_xdate()\n"
+            if tipo == "linea" and trans == "ninguna"
+            else ""
+        )
         chart += f'''ax.set_title({titulo_repr})
 ax.set_xlabel({_texto_eje_x(x, trans)!r})
 ax.set_ylabel({ylabel!r})
 ax.tick_params(axis="x", labelrotation=35)
-fig.tight_layout()
+{ajuste_fechas}fig.tight_layout()
 plt.show()
 '''
         return encabezado + prep + chart
@@ -408,7 +435,7 @@ grupos = [datos.loc[datos[{x_repr}] == categoria, {y_repr}].to_numpy()
           for categoria in datos[{x_repr}].drop_duplicates()]
 etiquetas = [str(categoria) for categoria in datos[{x_repr}].drop_duplicates()]
 fig, ax = plt.subplots(figsize=(8, 4.5))
-ax.boxplot(grupos, labels=etiquetas, patch_artist=True)
+ax.boxplot(grupos, tick_labels=etiquetas, patch_artist=True)
 ax.set_title({titulo_repr})
 ax.set_xlabel({x_repr})
 ax.set_ylabel({y_repr})
@@ -434,7 +461,17 @@ def _valor_html(valor: Any) -> str:
     if isinstance(valor, pd.DataFrame):
         if valor.empty:
             return "<p class='muted'>Sin datos para mostrar.</p>"
-        return valor.to_html(index=False, border=0, classes="tabla", na_rep="—", escape=True)
+        mostrar_indice = (
+            valor.index.name is not None
+            or not isinstance(valor.index, pd.RangeIndex)
+        )
+        return valor.to_html(
+            index=mostrar_indice,
+            border=0,
+            classes="tabla",
+            na_rep="—",
+            escape=True,
+        )
     if isinstance(valor, pd.Series):
         return valor.to_frame().to_html(border=0, classes="tabla", na_rep="—", escape=True)
     if isinstance(valor, Mapping):
@@ -502,4 +539,42 @@ def generar_informe(
                 f"<img alt='{html.escape(str(titulo_figura))}' src='data:image/png;base64,{_figura_a_base64(fig)}'>"
                 "</figure>"
             )
+    # Estilos del informe: legible en pantalla y con reglas básicas para imprimirlo.
+    css = """
+    :root { color-scheme: light; }
+    body { font-family: Arial, sans-serif; color: #172033; margin: 0 auto; max-width: 1050px; padding: 32px 24px; line-height: 1.5; }
+    h1, h2, h3 { color: #12305a; }
+    header { border-bottom: 3px solid #2563eb; margin-bottom: 24px; padding-bottom: 14px; }
+    .muted { color: #64748b; }
+    .tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+    .tarjeta, section { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; margin: 12px 0; }
+    .tabla { border-collapse: collapse; width: 100%; font-size: 0.9rem; display: block; overflow-x: auto; }
+    .tabla th { background: #eaf1ff; text-align: left; }
+    .tabla th, .tabla td { border-bottom: 1px solid #dbe3ee; padding: 7px 9px; }
+    figure { margin: 22px 0; page-break-inside: avoid; }
+    figure img { display: block; max-width: 100%; height: auto; margin-top: 8px; }
+    figcaption { font-weight: bold; }
+    dt { font-weight: bold; margin-top: 8px; } dd { margin-left: 0; }
+    @media print { body { max-width: none; padding: 10mm; } section, .tarjeta { break-inside: avoid; } }
+    """
+    # Construimos los bloques finales del reporte y escapamos nombres/texto dinámico.
+    cards = "".join(
+        f"<div class='tarjeta'><strong>{html.escape(str(k).capitalize())}</strong><br>{_valor_html(v)}</div>"
+        for k, v in metadatos.items()
+    ) or "<p class='muted'>No hay ficha técnica disponible.</p>"
+    accion_html = _valor_html(acciones) if acciones else "<p class='muted'>No se registraron acciones de limpieza.</p>"
+    idioma = html.escape(str(interpretacion.get("idioma", "es")))
+    advertencias = _valor_html(interpretacion.get("advertencias", []))
+    return f"""<!DOCTYPE html>
+<html lang="{idioma}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Informe DataLizer · {html.escape(str(nombre))}</title><style>{css}</style></head><body>
+<header><h1>Informe DataLizer</h1><p><strong>Dataset:</strong> {html.escape(str(nombre))}</p>
+<p><strong>Perfil:</strong> {html.escape(str(perfil))} · <strong>Origen de la decisión:</strong> {html.escape(str(origen))}</p></header>
+<h2>Ficha técnica</h2><div class="tarjetas">{cards}</div>
+<h2>Interpretación</h2><p>{html.escape(str(justificacion))}</p>
+{f'<h3>Advertencias</h3>{advertencias}' if interpretacion.get('advertencias') else ''}
+<h2>Acciones de limpieza</h2>{accion_html}
+<h2>Métricas del perfil</h2>{''.join(secciones_metricas) if secciones_metricas else '<p class="muted">No hay métricas disponibles.</p>'}
+<h2>Gráficos</h2>{''.join(imagenes) if imagenes else '<p class="muted">No se generaron gráficos.</p>'}
+<footer class="muted"><p>Generado por DataLizer.</p></footer></body></html>"""
 
