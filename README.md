@@ -1,65 +1,225 @@
-# DataLizer
+<a id="readme-top"></a>
 
-Asistente de preparación y análisis de datasets con perfiles de dominio e IA.
-Proyecto de Python del Samsung Innovation Campus 2026 · Equipo Py:Zero.
+<div align="center">
+
+  <img src="assets/logo_datalizer.png" alt="Logo DataLizer" width="120" />
+
+  # DataLizer
+
+  **Asistente de preparación y análisis de datasets con perfiles de dominio e IA**  
+  *Proyecto de Python · Samsung Innovation Campus 2026 · Equipo Py:Zero*
+
+<p>
+    <a href="https://TU-ENLACE-AQUI.streamlit.app">
+      <img src="https://img.shields.io/badge/Probar_DataLizer-Streamlit-FA8072?style=for-the-badge&logo=streamlit&logoColor=white&labelColor=262730" alt="Probar DataLizer en Streamlit" />
+    </a>
+  </p>
+
+<p>
+    <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-ffffff?style=for-the-badge&logo=python&logoColor=black" alt="Python" /></a>
+    <a href="https://streamlit.io/"><img src="https://img.shields.io/badge/Streamlit-ffffff?style=for-the-badge&logo=streamlit&logoColor=black" alt="Streamlit" /></a>
+    <a href="https://pandas.pydata.org/"><img src="https://img.shields.io/badge/Pandas-ffffff?style=for-the-badge&logo=pandas&logoColor=black" alt="Pandas" /></a>
+    <a href="https://numpy.org/"><img src="https://img.shields.io/badge/NumPy-ffffff?style=for-the-badge&logo=numpy&logoColor=black" alt="NumPy" /></a>
+    <a href="https://matplotlib.org/"><img src="https://img.shields.io/badge/Matplotlib-ffffff?style=for-the-badge&logo=python&logoColor=black" alt="Matplotlib" /></a>
+    <a href="https://ai.google.dev/"><img src="https://img.shields.io/badge/Google_Gemini-ffffff?style=for-the-badge&logo=googlegemini&logoColor=black" alt="Google Gemini" /></a>
+    <a href="https://docs.pytest.org/"><img src="https://img.shields.io/badge/Pytest-ffffff?style=for-the-badge&logo=pytest&logoColor=black" alt="Pytest" /></a>
+  </p>
+  <p>
+    <a href="#qué-es-datalizer">¿Qué es DataLizer?</a> •
+    <a href="#planteamiento">Planteamiento</a> •
+    <a href="#objetivos">Objetivos</a> •
+    <a href="#herramientas">Herramientas</a> •
+    <a href="#instalación">Instalación</a> •
+    <a href="#uso">Uso</a> •
+    <a href="#resultado">Resultado</a> •
+    <a href="#equipo-py-zero">Equipo</a>
+  </p>
+
+</div>
+
+---
+
+## ¿Qué es DataLizer?
+
+**DataLizer** es una plataforma intuitiva de análisis de datos pensada para quienes no tienen conocimientos avanzados en programación o estadística. 
+
+Desde una interfaz guiada, perfila y limpia los datos de forma automática y registrada, los analiza según su dominio y explica los hallazgos en lenguaje claro. Está diseñada para resolver las necesidades de dos perfiles principales:
+
+- **Analistas junior:** Permite pasar paso a paso de un dataset crudo a un informe con conclusiones respaldadas por métricas reales, sin escribir código. Cada gráfico incluye una pestaña con el código reproducible en `pandas` y `Matplotlib` para que el analista aprenda buenas prácticas y pueda reutilizarlo en su trabajo.
+- **Pymes:** Ayuda a dueños y equipos de negocio a responder preguntas clave sobre su operación —como qué productos concentran el 80% de sus ventas, qué días venden más o cómo evoluciona el negocio— sin contratar a un especialista ni invertir en software propietario costoso.
+
+> **Visión de producto:** Este repositorio presenta el MVP funcional de la plataforma (carga de CSV/Excel, limpieza trazable, análisis por perfiles e informe HTML). A largo plazo, DataLizer se conectará directamente con los sistemas centrales de cada empresa (contabilidad, facturación, ventas e inventario) para centralizar y diagnosticar su información en un solo lugar.
+
+<p align="right">(<a href="#readme-top">volver arriba</a>)</p>
+
+---
+
+## Vista previa
+
+<div align="center">
+  <img src="assets/captura_inicio.png" alt="Pantalla de inicio de DataLizer" width="85%" />
+  <br />
+  <sub><i>Galería de datasets de prueba y carga de archivos CSV/Excel en DataLizer.</i></sub>
+</div>
+
+<p align="right">(<a href="#readme-top">volver arriba</a>)</p>
+
+---
 
 ## Planteamiento
 
-TODO
+Analizar datos todavía exige saber programar o dominar herramientas complejas:
+
+- **Tiempo perdido en limpieza:** Preparar y limpiar datos ocupa cerca del **38%** del tiempo de trabajo incluso entre profesionales (Anaconda, 2022), creando una curva empinada para analistas junior.
+- **Barrera de costo y madurez en pymes:** Las herramientas comerciales de inteligencia de negocios cuestan entre **USD 14 y USD 75** por usuario al mes y exigen formación técnica. En Panamá, las mipymes representan el **92%** de la estructura empresarial (Ampyme), pero según el BID el **70%** de las empresas en América Latina y el Caribe está en una etapa inicial de madurez analítica y solo el **3%** integra modelos analíticos.
+- **Principio de diseño — *«Python calcula; la IA propone y explica»*:** Todos los cálculos y gráficos se ejecutan de forma determinista con Python (`pandas`, `NumPy` y `Matplotlib`). La IA (Gemini) únicamente sugiere el perfil de análisis y redacta explicaciones sobre métricas ya calculadas —sin recibir nunca el dataset completo—, garantizando que la aplicación funcione al 100% incluso sin conexión a IA.
+
+<p align="right">(<a href="#readme-top">volver arriba</a>)</p>
+
+---
 
 ## Objetivos
 
-TODO
+**Objetivo general:** Construir y desplegar una aplicación web que demuestre el motor central de la plataforma: diagnosticar, limpiar, analizar y explicar un dataset tabular de forma guiada y transparente, logrando llegar al primer hallazgo verificable en **menos de 5 minutos**.
+
+**Objetivos específicos:**
+1. **Carga y diagnóstico:** Cargar datos en CSV o Excel y generar su ficha técnica y diagnóstico de calidad.
+2. **Limpieza transparente:** Limpiar con reglas seguras que quedan registradas en historial, sin modificar nunca el archivo original.
+3. **Exportación:** Filtrar y descargar los datos procesados en CSV y Excel.
+4. **Análisis por perfiles:** Analizar los datos con tres perfiles de dominio (**Genérico**, **Temporal** y **Comercial**) usando estadística descriptiva, IQR, correlaciones, media móvil y Pareto.
+5. **Visualización e informe:** Generar gráficos fijos y a pedido (con su código Python reproducible) y exportar un informe HTML autocontenido.
+
+<p align="right">(<a href="#readme-top">volver arriba</a>)</p>
+
+---
 
 ## Herramientas
 
-TODO
+Principales tecnologías y librerías utilizadas para construir DataLizer:
+
+<p>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python" /></a>
+  <a href="https://streamlit.io/"><img src="https://img.shields.io/badge/Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white" alt="Streamlit" /></a>
+  <a href="https://pandas.pydata.org/"><img src="https://img.shields.io/badge/Pandas-150458?style=for-the-badge&logo=pandas&logoColor=white" alt="Pandas" /></a>
+  <a href="https://numpy.org/"><img src="https://img.shields.io/badge/NumPy-013243?style=for-the-badge&logo=numpy&logoColor=white" alt="NumPy" /></a>
+  <a href="https://matplotlib.org/"><img src="https://img.shields.io/badge/Matplotlib-11557C?style=for-the-badge&logo=python&logoColor=white" alt="Matplotlib" /></a>
+  <a href="https://ai.google.dev/"><img src="https://img.shields.io/badge/Google_Gemini-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white" alt="Google Gemini" /></a>
+  <a href="https://docs.pytest.org/"><img src="https://img.shields.io/badge/Pytest-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white" alt="Pytest" /></a>
+</p>
+
+<p align="right">(<a href="#readme-top">volver arriba</a>)</p>
+
+---
 
 ## Instalación
 
-Instalar el entorno virtual desde powershell con el comando pip install -r requirements.txt
+1. **Clonar el repositorio y entrar al directorio:**
+
+```powershell
+git clone [https://github.com/profesor003-fundesteam/pyzero.git](https://github.com/profesor003-fundesteam/pyzero.git)
+cd pyzero
+```
+
+2. **Crear y activar el entorno virtual desde PowerShell:**
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+3. **Instalar dependencias:**
+
+```powershell
+pip install -r requirements.txt
+```
+
+4. *(Opcional)* **Configurar la API Key de Gemini** en un archivo `.env` en la raíz:
+
+```env
+GEMINI_API_KEY="tu_clave_aqui"
+```
+
+5. **Iniciar la aplicación:**
+
+```powershell
+streamlit run streamlit_app.py
+```
+
+<p align="right">(<a href="#readme-top">volver arriba</a>)</p>
+
+---
 
 ## Uso
 
-TODO
+1. **Inicio:** Elige uno de los 4 datasets de demostración de la galería o sube tu propio archivo `.csv` o `.xlsx`.
+2. **Preparación:** Revisa la ficha técnica, los tipos detectados y la auditoría de calidad (nulos, duplicados y valores atípicos). Aplica reglas de limpieza registradas y descarga tu dataset limpio.
+3. **Análisis:**
+   - **Resumen y métricas:** Confirma el perfil (`Genérico`, `Temporal` o `Comercial`), asigna los roles de columnas y revisa KPIs y estadística descriptiva.
+   - **Gráficos y asistente visual:** Explora los gráficos automáticos del perfil o crea visualizaciones a pedido (manual o en lenguaje natural) con su código Python listo para copiar.
+   - **Conclusiones e Informe:** Genera una explicación narrativa de los hallazgos y descarga el informe HTML autocontenido.
+
+<p align="right">(<a href="#readme-top">volver arriba</a>)</p>
+
+---
 
 ## Resultado
 
-TODO
+- **Flujo completo sin código:** Aplicación web funcional en tres etapas guiadas (**Inicio → Preparación → Análisis**) que lleva a una pyme o analista junior desde datos crudos hasta conclusiones respaldadas por métricas reales.
+- **Aprendizaje y auditabilidad:** Cada gráfico incluye el código `pandas`/`Matplotlib` que lo reproduce, y cada limpieza queda registrada sin alterar los datos originales.
+- **Hoja de ruta:** Proyectada hacia integración directa con sistemas centrales de pymes (ventas, inventario, facturación), control de acceso por roles (IAM), perfil financiero dedicado y modelo freemium.
 
-## Equipo
+<p align="right">(<a href="#readme-top">volver arriba</a>)</p>
 
-- Rol 1 · Datos, pruebas e integración: Noel
+---
 
-- Rol 2 · Análisis estadístico y perfiles: Desiree
+### Equipo Py: Zero
 
-- Rol 3 · Visualización, código e informe: (nombre)
-
-- Rol 4 · IA y presentación: (nombre)
-
-- Rol 5 · Aplicación y despliegue: (nombre)
+<a href="https://github.com/profesor003-fundesteam/pyzero/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=profesor003-fundesteam/pyzero" alt="Contribuidores de DataLizer" />
+</a>
 
 ## Aporte de cada rol
 
-### Rol 1 · Datos, pruebas e integración
+<details>
+<summary><b>Rol 1 · Datos, pruebas e integración — Noel Echeverría</b></summary>
+<br />
 
-TODO
+- Desarrollo de `datos.py` y `limpieza.py`: carga de CSV/Excel, detección automática de tipos, fichas técnicas, galería de demos (`DEMOS`), auditoría de calidad, reglas de limpieza trazables y exportación.
+- Configuración de pruebas unitarias (`pytest`) e integración de ramas en el repositorio.
+</details>
 
-### Rol 2 · Análisis estadístico y perfiles
+<details>
+<summary><b>Rol 2 · Análisis estadístico y perfiles — Desiree Luzardo</b></summary>
+<br />
 
-TODO
+- Desarrollo de `analisis.py`: definición de los perfiles de dominio (`generico`, `temporal`, `comercial`), estadística descriptiva, frecuencias, correlaciones, detección de atípicos (IQR), media móvil y análisis de Pareto.
+</details>
 
-### Rol 3 · Visualización, código e informe
+<details>
+<summary><b>Rol 3 · Visualización, código e informe — Adrián Vallarino</b></summary>
+<br />
 
-TODO
+- Desarrollo de `graficos.py`: validación de especificaciones visuales, renderizado de gráficos en `Matplotlib` (por perfil y personalizados), generación de código Python reproducible y exportación del informe HTML autocontenido.
+</details>
 
-### Rol 4 · IA y presentación
+<details>
+<summary><b>Rol 4 · IA y presentación — Marcos Tello</b></summary>
+<br />
 
-TODO
+- Desarrollo de `ia.py`: integración con Gemini para sugerir perfiles y roles desde metadatos, traducir pedidos en lenguaje natural a gráficos e interpretar métricas calculadas.
+- Estructura y diseño de la presentación del proyecto.
+</details>
 
-### Rol 5 · Aplicación y despliegue
+<details>
+<summary><b>Rol 5 · Aplicación y despliegue — Grace Solís</b></summary>
+<br />
 
-TODO
+- Desarrollo de la interfaz multipágina en Streamlit (`streamlit_app.py`, `pages/1_Inicio.py`, `pages/2_Preparacion.py`, `pages/3_Analisis.py`), identidad visual, gestión de estado (`st.session_state`), integración de los módulos del backend en la UI, documentación en `README.md` y despliegue en Streamlit Community Cloud.
+</details>
+
+<p align="right">(<a href="#readme-top">volver arriba</a>)</p>
+
+---
 
 ## Fuentes de los datos
 
@@ -74,8 +234,16 @@ El código de este repositorio usa la licencia MIT (archivo `LICENSE`). Cada dat
 
 Los datos se usan sin modificar su contenido. Los errores de origen (por ejemplo, presiones imposibles en el clima de Delhi o notas mayores a 100 en el dataset estudiantil) se conservan y la app los reporta en «Salud de los datos».
 
+<p align="right">(<a href="#readme-top">volver arriba</a>)</p>
+
+---
+
 ## Decisiones
 
-Formato: fecha · decisión · motivo · quién decidió
+Formato: `fecha · decisión · motivo · quién decidió`
 
-TODO Grace: total libertad de cambio
+- `26/11/2026` · Separar el backend en 4 módulos puros (`datos`, `limpieza`, `analisis`, `graficos`) más `ia` desacoplada de Streamlit · Permitir pruebas unitarias sin interfaz y garantizar que la app funcione completa sin conexión a IA · Equipo Py:Zero
+- `02/12/2026` · Formulario y pitch presentan la visión de producto (plataforma conectada, IAM, IA propia, freemium) y separan el MVP · Coherencia entre entregables · Propuesto por Noel, revisado por el equipo
+- `03/12/2026` · Consolidar las 5 vistas planificadas de análisis en 3 pestañas funcionales (*Resumen y métricas*, *Gráficos y asistente visual*, *Conclusiones e Informe*) · Mejorar la navegación y evitar sobrecarga visual sin omitir ningún componente técnico · Grace Solís
+
+<p align="right">(<a href="#readme-top">volver arriba</a>)</p>
