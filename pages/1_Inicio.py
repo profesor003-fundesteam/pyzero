@@ -1,18 +1,27 @@
 import streamlit as st
 import pandas as pd
+from datos import DEMOS, RUTA_DATOS, crear_ficha
+
+# --- DEBO INTEGRAR ---
+# Cuando Rol 1 (Noel) termine `cargar_archivo` y `cargar_demo` en datos.py,
+# descomentar la siguiente línea y eliminar `leer_dataset_local`:
+# from datos import cargar_archivo, cargar_demo
 
 
 @st.cache_data
-def leer_dataset_local(ruta: str) -> pd.DataFrame:
+def leer_dataset_local(nombre_archivo: str) -> pd.DataFrame:
     """
-    Lee un CSV de ejemplo desde el disco y lo deja en caché para no releerlo cada vez que se recargue Streamlit.
-    Ojo: Asume que el archivo usa coma como separador y codificación UTF-8.
+    Lee un CSV de ejemplo desde RUTA_DATOS y lo deja en caché.
+    Ojo: Mientras Rol 1 termina `cargar_demo`, lee el archivo real indicado en DEMOS.
     """
-    # --- DEBO INTEGRAR---
-    # Si el módulo de datos (Rol 1) tiene un lector unificado con detección de separador,
-    # reemplazar pd.read_csv(ruta) por esa función:
-    return pd.read_csv(ruta)
-
+    ruta_oficial = RUTA_DATOS / nombre_archivo
+    if not ruta_oficial.exists():
+        archivos_en_data = [f.name for f in RUTA_DATOS.glob("*")] if RUTA_DATOS.exists() else []
+        raise FileNotFoundError(
+            f"No se encontró '{nombre_archivo}' en '{RUTA_DATOS}'. "
+            f"Archivos disponibles: {archivos_en_data}"
+        )
+    return pd.read_csv(ruta_oficial)
 
 # Fondo degradado suave y cabecera transparente (solo la coloqué en esta pag)
 st.markdown(
@@ -30,9 +39,9 @@ st.markdown(
 )
 
 
-def usar_dataset(df: pd.DataFrame, nombre: str) -> None:
+def usar_dataset(df: pd.DataFrame, nombre: str, perfil_sugerido: str | None = None) -> None:
     """
-    Guarda el dataset elegido en `session_state` y reinicia todo el progreso anterior.
+    Guarda el dataset elegido en `session_state`, genera su ficha inicial y reinicia el progreso anterior.
     Ojo: No borra `clave_api`, `idioma_ia` ni `contexto` para que el usuario no pierda lo que ya escribió.
     """
     st.session_state["df_original"] = df
@@ -42,15 +51,29 @@ def usar_dataset(df: pd.DataFrame, nombre: str) -> None:
     st.session_state["df_limpio"] = df.copy()
     st.session_state["df_trabajo"] = df.copy()
 
+    # Ficha técnica inicial calculada por datos.crear_ficha (Rol 1)
+    st.session_state["ficha"] = crear_ficha(df)
+
     # Limpia resultados de análisis previos para arrancar desde cero con el nuevo archivo
     st.session_state["acciones"] = []
     st.session_state["problemas"] = None
     st.session_state["filtros"] = {}
-    st.session_state["decision"] = None
     st.session_state["metricas"] = None
     st.session_state["figuras"] = []
     st.session_state["figuras_pedidas"] = []
     st.session_state["interpretacion"] = None
+    st.session_state["espec_explorada"] = None
+    st.session_state["espec_chat"] = None
+
+    if perfil_sugerido:
+        st.session_state["decision"] = {
+            "perfil": perfil_sugerido,
+            "roles": {},
+            "origen": "demo",
+            "justificacion": "",
+        }
+    else:
+        st.session_state["decision"] = None
 
 
 def tarjeta_dataset(
@@ -83,22 +106,28 @@ def tarjeta_dataset(
     with st.container(key=key):
         st.markdown(
             f"""
-            <h3 style="margin: 0 0 0.45rem 0; font-size: 1.2rem; color: #111111;">{titulo}</h3>
-            <span style="
-                display: inline-block;
-                background-color: {pastilla};
-                color: #ffffff;
-                border-radius: 999px;
-                padding: 0.15rem 0.9rem;
-                font-size: 0.8rem;
-                font-weight: 600;
-                margin-bottom: 0.75rem;
-            ">
-                Perfil: {perfil}
-            </span>
-            <p style="margin: 0 0 1rem 0; font-size: 0.92rem; color: {color_desc}; line-height: 1.45;">
-                {descripcion}
-            </p>
+            <div style="margin-bottom: 0.9rem;">
+                <div style="height: 46px; display: flex; align-items: flex-start; margin-bottom: 0.55rem;">
+                    <div style="font-size: 1.08rem; font-weight: 700; color: #111111; line-height: 1.25;">
+                        {titulo}
+                    </div>
+                </div>
+                <span style="
+                    display: inline-block;
+                    background-color: {pastilla};
+                    color: #ffffff;
+                    border-radius: 999px;
+                    padding: 0.15rem 0.9rem;
+                    font-size: 0.8rem;
+                    font-weight: 600;
+                    margin-bottom: 0.75rem;
+                ">
+                    Perfil: {perfil}
+                </span>
+                <div style="height: 42px; font-size: 0.88rem; color: {color_desc}; line-height: 1.4; overflow: hidden;">
+                    {descripcion}
+                </div>
+            </div>
             """,
             unsafe_allow_html=True,
         )
@@ -169,66 +198,32 @@ st.markdown(
 )
 
 with st.container(key="contenedor_galeria"):
-    col1, col2, col3, col4 = st.columns(4)
+    columnas = st.columns(len(DEMOS))
+    pastillas = ["#e3b09ac1", "#864e5a96"]
 
-    # --- DEBO INTEGRAR---
-    # Aquí van los 4 datasets reales del catálogo (títulos, descripciones, perfiles y rutas CSV).
-    # Por ahora las 4 tarjetas apuntan temporalmente a "consumos.csv":
-    #Debo añadir la funcion del rol 1
-    with col1:
-        if tarjeta_dataset(
-            titulo="(Prueba 1)",
-            descripcion="Aquí va la descripción",
-            perfil="Temporal",
-            key="btn_uno",
-            color="#ffffff",
-            pastilla="#e3b09ac1",
-        ):
-            df = leer_dataset_local("consumos.csv")
-            usar_dataset(df, "Consumo de agua")
-            st.switch_page("pages/2_Preparacion.py")
-
-    with col2:
-        if tarjeta_dataset(
-            titulo="(Prueba 2)",
-            descripcion="Aquí va la descripción",
-            perfil="Temporal",
-            key="btn_dos",
-            color="#ffffff",
-            pastilla="#864e5a96",
-        ):
-            df = leer_dataset_local("consumos.csv")
-            usar_dataset(df, "Consumo eléctrico")
-            st.switch_page("pages/2_Preparacion.py")
-
-    with col3:
-        if tarjeta_dataset(
-            titulo="(Prueba 3)",
-            descripcion="Aquí va la descripción",
-            perfil="Temporal",
-            key="btn_tres",
-            color="#ffffff",
-            pastilla="#e3b09ac1",
-        ):
-            df = leer_dataset_local("consumos.csv")
-            usar_dataset(df, "Consumo eléctrico")
-            st.switch_page("pages/2_Preparacion.py")
-
-    with col4:
-        if tarjeta_dataset(
-            titulo="(Prueba 4)",
-            descripcion="Aquí va la descripción",
-            perfil="Temporal",
-            key="btn_cuatro",
-            color="#ffffff",
-            pastilla="#864e5a96",
-        ):
-            df = leer_dataset_local("consumos.csv")
-            usar_dataset(df, "Consumo eléctrico")
-            st.switch_page("pages/2_Preparacion.py")
+    for indice, (nombre_demo, info) in enumerate(DEMOS.items()):
+        with columnas[indice]:
+            perfil_etiqueta = info["perfil"].capitalize()
+            if tarjeta_dataset(
+                titulo=nombre_demo,
+                descripcion=info["descripcion"],
+                perfil=perfil_etiqueta,
+                key=f"demo_{indice}",
+                color="#ffffff",
+                pastilla=pastillas[indice % 2],
+            ):
+                try:
+                    # --- DEBO INTEGRAR ---
+                    # Reemplazar `leer_dataset_local(info["archivo"])` por `cargar_demo(nombre_demo)`
+                    # cuando Rol 1 elimine `_ejemplo()` en datos.py:
+                    df = leer_dataset_local(info["archivo"])
+                    usar_dataset(df, nombre_demo, perfil_sugerido=info["perfil"])
+                    st.switch_page("pages/2_Preparacion.py")
+                except FileNotFoundError as error:
+                    st.error(str(error))
 
 
-# ---- SECCIÓN 3: SUBIDA DE ARCHIVO PROPIO (versión beta, no muy funcional actualmente) ----
+# ---- SECCIÓN 3: SUBIDA DE ARCHIVO PROPIO ----
 
 # Estilos de la tarjeta translúcida, zona de arrastre y caja de contexto a 52px de alto
 st.markdown(
@@ -299,7 +294,7 @@ with st.container(key="contenedor_subida"):
     col_izq, col_der = st.columns([1.4, 1], gap="large")
 
     with col_izq:
-        # Ojo: Aunque el texto menciona 20 MB, el límite real de carga (aunque es el mismo) lo controla config.toml (maxUploadSize) asi que se debe modificar la capacidad allá
+        # Ojo: El límite real de carga lo controla .streamlit/config.toml (maxUploadSize = 20)
         archivo_subido = st.file_uploader(
             "Arrastra o selecciona un archivo CSV o Excel (máx. 20 MB)",
             type=["csv", "xlsx"],
@@ -316,10 +311,9 @@ with st.container(key="contenedor_subida"):
 
         if archivo_subido is not None:
             try:
-                # --- DEBO INTEGRAR: ---
-                # Aquí va la función cargar_archivo(archivo_subido) del módulo de datos (Rol 1)
-                # con validación de tamaño, hojas de Excel y separadores.
-                # Por ahora lee directo con pandas:
+                # --- DEBO INTEGRAR ---
+                # Reemplazar este bloque por `df_subido = cargar_archivo(archivo_subido)`
+                # cuando Rol 1 termine esa función en datos.py:
                 if archivo_subido.name.lower().endswith(".csv"):
                     df_subido = pd.read_csv(archivo_subido)
                 else:
