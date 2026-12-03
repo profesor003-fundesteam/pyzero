@@ -63,6 +63,7 @@ Recibes el perfil elegido y su enfoque, los roles (rol: columna), las acciones d
 - No calcules ni estimes cifras nuevas. Cada número que escribas debe aparecer en las métricas enviadas.
 - En cada hallazgo, el campo `metrica` debe ser una de las claves válidas enviadas, copiada exactamente (solo el nombre de primer nivel, por ejemplo `ticket_promedio`).
 - No afirmes causas: describe lo que muestran los datos. Si algo es una hipótesis, ponlo en `supuestos`.
+- No uses valoraciones como «estable», «saludable», «positivo» o «preocupante» salvo que una métrica enviada las respalde. Describe lo que muestran las cifras, no lo evalúes.
 - Usa las advertencias para limitaciones reales: pocos datos, concentración en pocas categorías, vacíos o acciones de limpieza que cambian las cifras.
 - Sugiere como máximo 4 gráficos. Cada sugerencia usa solo tipos, transformaciones y agregaciones del catálogo y solo columnas que aparecen en los roles.
 - No escribas código.
@@ -98,6 +99,7 @@ Transformaciones de fecha: ninguna, dia_semana, mes y anio. Las categorías se l
 - Si el pedido puede interpretarse de varias formas o necesita más de una categoría en el eje X, devuelve una aclaración y deja `especificacion` en null.
 - Si el pedido no se puede hacer con el catálogo (pronósticos, modelos, mapas, porcentajes de cambio, etc.), devuelve una aclaración que lo explique y deja `especificacion` en null.
 - Nunca devuelvas una especificación y una aclaración al mismo tiempo.
+- Para contar filas o registros (por ejemplo «cantidad de facturas» o «número de ventas»), usa agregacion conteo y deja `y` en null. Nunca pongas una columna identificador ni texto en `y`.
 - Si hay una fecha y el pedido habla de «día de la semana» o «mes», usa la transformación correspondiente.
 - No inventes columnas ni transformaciones.
 ### Estilo
@@ -111,7 +113,12 @@ Un único JSON con las claves `especificacion` y `aclaracion`; una de las dos es
   "y": "Total", "agregacion": "suma", "titulo": "Ventas por día de la semana"},
  "aclaracion": null}
 ```
- 
+ ```json
+{"especificacion": {"tipo": "barras", "x": "Payment", "transformacion": "ninguna",
+  "y": null, "agregacion": "conteo", "titulo": "Cantidad de facturas por método de pago"},
+ "aclaracion": null}
+```
+
 ```json
 {"especificacion": null,
  "aclaracion": "Ese gráfico necesita dos categorías en el eje X. Elige una: género o ciudad."}

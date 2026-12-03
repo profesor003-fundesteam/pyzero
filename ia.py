@@ -8,6 +8,7 @@ Las funciones públicas nunca lanzan errores: si algo falla devuelven el
 perfil genérico o None, y la app sigue funcionando sin IA.
 """
 import json
+import time
 from pathlib import Path
 from typing import Literal
 
@@ -17,6 +18,7 @@ from google.genai import types
 from pydantic import BaseModel, ValidationError
 
 from analisis import PERFILES
+
 # 1. Conexión de los modelos de gemini
 MODELO = "gemini-3.5-flash"
 MODELO_RESPALDO = "gemini-3.1-flash-lite"
@@ -25,25 +27,33 @@ CONFIANZA_MINIMA = 0.6   # por debajo de este valor se usa el perfil genérico
 MAX_SUGERENCIAS = 4      # máximo de gráficos sugeridos por la IA
 MAX_FILAS = 15           # filas de cada tabla que se envían a Gemini
 IDIOMAS = {"es": "español", "en": "inglés"}
+REINTENTOS = 2           # intentos por modelo ante errores temporales de Gemini
+PAUSA_REINTENTO = 2.0    # segundos de espera entre intentos
+TIEMPO_MAXIMO_MS = 30_000  # tiempo máximo de espera por llamada a Gemini
 
 
 def crear_cliente(clave: str) -> genai.Client | None:
-    """Crea el cliente de Gemini, o devuelve None si no hay clave."""
+    """Crea el cliente de Gemini con un tiempo máximo de espera, o None si no hay clave."""
     clave = (clave or "").strip()
     if not clave:
         return None
     try:
-        return genai.Client(api_key=clave)
+        opciones = types.HttpOptions(timeout=TIEMPO_MAXIMO_MS)
+        return genai.Client(api_key=clave, http_options=opciones)
     except Exception:
-        return None
+        try:
+            return genai.Client(api_key=clave)    # sin límite, pero con IA
+        except Exception:
+            return None
 
 
 def _pedir_json(cliente, sistema: str, prompt: str, esquema) -> dict | None:
     """Pide una respuesta JSON, la valida con Pydantic y la devuelve como dict.
 
-    Prueba primero MODELO y, si falla la conexión, la clave o el límite,
-    MODELO_RESPALDO. Devuelve None si algo falla o si la respuesta no
-    cumple el esquema.
+    Prueba primero MODELO y, si falla, MODELO_RESPALDO. Ante un error
+    temporal de Gemini (429, 500 o 503) repite el intento una vez tras una
+    pausa corta. Devuelve None si algo falla o si la respuesta no cumple
+    el esquema.
     """
     if cliente is None:
         return None
@@ -54,14 +64,19 @@ def _pedir_json(cliente, sistema: str, prompt: str, esquema) -> dict | None:
     except Exception:
         return None
     for modelo in (MODELO, MODELO_RESPALDO):
-        try:
-            respuesta = cliente.models.generate_content(
-                model=modelo, contents=prompt, config=config)
-            return esquema.model_validate_json(respuesta.text).model_dump()
-        except ValidationError:
-            return None      # la respuesta no cumple el esquema
-        except Exception:
-            continue         # red, clave o límite: se prueba el respaldo
+        for intento in range(REINTENTOS):
+            try:
+                respuesta = cliente.models.generate_content(
+                    model=modelo, contents=prompt, config=config)
+                return esquema.model_validate_json(respuesta.text).model_dump()
+            except ValidationError:
+                return None      # la respuesta no cumple el esquema
+            except Exception as error:
+                temporal = getattr(error, "code", None) in (429, 500, 503)
+                if temporal and intento + 1 < REINTENTOS:
+                    time.sleep(PAUSA_REINTENTO)
+                    continue     # error temporal: se reintenta con el mismo modelo
+                break            # otro error: se pasa al modelo de respaldo
     return None
 
 
@@ -111,12 +126,8 @@ class Interpretacion(BaseModel):
     siguiente_paso: str
     sugerencias: list[Sugerencia]
 
-# TODO Rol 4: modelos de Pydantic de la sección 5.3
-
 
 # 3. Instrucciones del modelo de IA:
-
-# TODO Rol 4: _leer_instrucciones(seccion) con instrucciones_ia.md
 RUTA_INSTRUCCIONES = Path(__file__).with_name("instrucciones_ia.md")
 
 
@@ -132,9 +143,8 @@ def _leer_instrucciones(seccion: str) -> str:
         partes[titulo.strip()] = cuerpo.strip()
     return partes["Reglas generales"] + "\n\n" + partes[seccion]
 
-# 4. Validación de los modelos de IA:
 
-# TODO Rol 4: _validar_plan, _filtrar_hallazgos y _metricas_a_texto
+# 4. Validación de los modelos de IA:
 def _decision_generica(motivo: str) -> dict:
     """Decisión de respaldo: perfil genérico, sin roles y con origen «generico»."""
     return {"perfil": "generico", "roles": {}, "origen": "generico",
@@ -174,15 +184,20 @@ def _validar_plan(plan: dict, ficha: dict) -> dict | None:
             "justificacion": plan.get("justificacion", "")}
 
 
-def _texto_json(objeto) -> str:
-    """Convierte a texto JSON (fechas como texto, sin escapar tildes)."""
-    return json.dumps(objeto, default=str, ensure_ascii=False)
+def _filtrar_hallazgos(interpretacion: dict | None, metricas: dict) -> dict | None:
+    """Quita los hallazgos que citan una métrica inexistente y limita las sugerencias.
 
+    Devuelve una copia de la interpretación (mismas claves que ia.interpretar)
+    o None si no había interpretación.
+    """
+    if not interpretacion:
+        return None
+    resultado = dict(interpretacion)
+    resultado["hallazgos"] = [h for h in interpretacion.get("hallazgos", [])
+                              if h.get("metrica") in metricas]
+    resultado["sugerencias"] = interpretacion.get("sugerencias", [])[:MAX_SUGERENCIAS]
+    return resultado
 
-def _describir_perfiles() -> dict:
-    """Resume PERFILES (roles y enfoque) para enviarlo a Gemini."""
-    return {nombre: {"roles": datos["roles"], "enfoque": datos.get("enfoque_ia", "")}
-            for nombre, datos in PERFILES.items()}
 
 def _simplificar(valor):
     """Convierte métricas a tipos simples: redondea a 2 decimales y limita las tablas."""
@@ -203,27 +218,23 @@ def _simplificar(valor):
     return valor
 
 
+def _texto_json(objeto) -> str:
+    """Convierte a texto JSON (fechas como texto, sin escapar tildes)."""
+    return json.dumps(objeto, default=str, ensure_ascii=False)
+
+
 def _metricas_a_texto(metricas: dict) -> str:
     """Devuelve las métricas como JSON redondeado a 2 decimales y con tablas de hasta 15 filas."""
     return _texto_json(_simplificar(metricas))
 
 
-def _filtrar_hallazgos(interpretacion: dict | None, metricas: dict) -> dict | None:
-    """Quita los hallazgos que citan una métrica inexistente y limita las sugerencias.
+def _describir_perfiles() -> dict:
+    """Resume PERFILES (roles y enfoque) para enviarlo a Gemini."""
+    return {nombre: {"roles": datos["roles"], "enfoque": datos.get("enfoque_ia", "")}
+            for nombre, datos in PERFILES.items()}
 
-    Devuelve una copia de la interpretación (mismas claves que ia.interpretar)
-    o None si no había interpretación.
-    """
-    if not interpretacion:
-        return None
-    resultado = dict(interpretacion)
-    resultado["hallazgos"] = [h for h in interpretacion.get("hallazgos", [])
-                              if h.get("metrica") in metricas]
-    resultado["sugerencias"] = interpretacion.get("sugerencias", [])[:MAX_SUGERENCIAS]
-    return resultado
 
 # 5. Funciones públicas del modelo
-
 def proponer_perfil(cliente: genai.Client | None, ficha: dict, contexto: str) -> dict:
     """Propone el perfil y los roles del dataset; siempre devuelve una decisión.
 
@@ -251,6 +262,7 @@ def proponer_perfil(cliente: genai.Client | None, ficha: dict, contexto: str) ->
         return decision
     except Exception:
         return _decision_generica("Error inesperado en la IA: perfil genérico.")
+
 
 def interpretar(
     cliente: genai.Client | None,
@@ -307,7 +319,9 @@ def traducir_pedido(cliente: genai.Client | None, pedido: str, ficha: dict) -> d
             return None
         if not respuesta["especificacion"] and not respuesta["aclaracion"]:
             return None
+        especificacion = respuesta["especificacion"]
+        if especificacion and especificacion["agregacion"] == "conteo":
+            especificacion["y"] = None   # contar filas no usa una columna Y
         return respuesta
     except Exception:
         return None
-
