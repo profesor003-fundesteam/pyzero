@@ -78,4 +78,22 @@ Los datos se usan sin modificar su contenido. Los errores de origen (por ejemplo
 
 Formato: fecha · decisión · motivo · quién decidió
 
+26/11/2026 · El dataset de supermercado viene de la copia `faresashraf1001/supermarket-sales` (Apache 2.0) · No se pudo confirmar la licencia del original; la copia incluye su licencia y está documentada en `data/` y en «Fuentes de los datos» · Noel
+
+01/12/2026 · La columna de monto del supermercado es `Sales` (no `Total`); sucursales Alex, Cairo y Giza · El archivo descargado usa esos nombres; se actualizan roles, pruebas y el script del dataset con errores · Noel
+
+01/12/2026 · El dataset con errores se guarda en `data/supermarket_sales_con_errores.csv` (no en `data/muestras/`) · Coincide con la estructura de la sección 9 y con `DEMOS` · Noel
+
+01/12/2026 · `diagnosticar` numera las filas con el índice original (desde 0); `limpiar` conserva ese índice · Así los números del reporte siguen apuntando a la fila correcta después de limpiar · Noel y el grupo
+
+01/12/2026 · Una columna de texto es identificador solo si tiene más de 50 valores distintos y al menos 95 % únicos · Evita que una columna pequeña (por ejemplo 10 países) se clasifique como identificador · Noel (pendiente de confirmar en el grupo)
+
+01/12/2026 · Una columna con solo horas (por ejemplo `Time`) se clasifica como texto, no como fecha · Pandas le asigna la fecha de hoy y confundiría al perfil temporal · Noel (pendiente de confirmar en el grupo)
+
+01/12/2026 · Texto con 90 % o más de valores numéricos se clasifica como numérica y se convierte al limpiar · Mismo umbral que las fechas; los valores que no se convierten quedan vacíos y se registran · Noel (pendiente de confirmar en el grupo)
+
+01/12/2026 · En los filtros, una lista de categorías vacía significa «sin filtro» en esa columna · Evita que el usuario quede con cero filas por quitar todas las opciones · Noel (pendiente de confirmar en el grupo)
+
+01/12/2026 · En el registro de limpieza, las acciones que afectan filas completas usan `(todas)` como columna · Mantiene el formato de la sección 10 con las 4 claves · Noel
+
 TODO Grace: total libertad de cambio
