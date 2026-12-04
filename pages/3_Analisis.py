@@ -3,14 +3,111 @@ import pandas as pd
 from matplotlib.figure import Figure
 
 from datos import crear_ficha, detectar_tipos
-from analisis import PERFILES, estadisticas_descriptivas
-from graficos import validar_especificacion, graficar, generar_codigo, generar_informe
+from analisis import PERFILES, calcular_perfil, estadisticas_descriptivas, graficos_perfil
+from graficos import (
+    generar_codigo,
+    generar_informe,
+    graficar,
+    graficos_especiales,
+    validar_especificacion,
+)
+from ia import crear_cliente, interpretar, proponer_perfil, traducir_pedido
 
-# --- DEBO INTEGRAR ---
-# quitar comentario cuando Rol 2, Rol 3 y Rol 4 terminen estas funciones:
-# Rol 2 (analisis.py): calcular_perfil, graficos_perfil
-# Rol 3 (graficos.py): graficos_especiales
-# Rol 4 (ia.py): crear_cliente, proponer_perfil, interpretar, traducir_pedido
+
+@st.cache_data(show_spinner=False)
+def _tipos_cacheados(df: pd.DataFrame) -> dict[str, str]:
+    return detectar_tipos(df)
+
+
+@st.cache_data(show_spinner=False)
+def _ficha_cacheada(df: pd.DataFrame) -> dict:
+    return crear_ficha(df)
+
+
+def _resumen_metricas_sin_ia(
+    perfil: str,
+    metricas: dict,
+    df_trabajo: pd.DataFrame,
+    cols_numericas: list[str],
+    cols_categoricas: list[str],
+) -> dict:
+    """Genera una estructura compatible con la tarjeta ejecutiva cuando no hay clave de Gemini."""
+    hallazgos = []
+
+    if perfil == "comercial" and "total" in metricas:
+        ticket = metricas.get("ticket_promedio")
+        hallazgos.append(
+            {
+                "metrica": "Total acumulado y ticket promedio",
+                "texto": (
+                    f"El monto total asciende a {metricas['total']:,.2f} en {len(df_trabajo):,} registros"
+                    + (f", con un ticket promedio de {ticket:,.2f}." if ticket is not None else ".")
+                ),
+            }
+        )
+        pareto = metricas.get("pareto")
+        if isinstance(pareto, pd.DataFrame) and not pareto.empty:
+            lider = pareto.iloc[0]["grupo"]
+            pct_lider = pareto.iloc[0]["porcentaje_acumulado"]
+            hallazgos.append(
+                {
+                    "metrica": "Concentración (Pareto)",
+                    "texto": (
+                        f"«{lider}» lidera las ventas con el {pct_lider:.1f} % del total; "
+                        f"{metricas.get('categorias_80', 0)} categoría(s) concentran el 80 % de los ingresos."
+                    ),
+                }
+            )
+    elif perfil == "temporal" and "serie" in metricas:
+        serie_t = metricas["serie"]
+        cambio = metricas.get("cambio_porcentual")
+        val_max = metricas.get("maximo", {}).get("valor")
+        val_min = metricas.get("minimo", {}).get("valor")
+        hallazgos.append(
+            {
+                "metrica": "Evolución temporal",
+                "texto": (
+                    f"Se analizaron {len(serie_t):,} períodos (frecuencia {metricas.get('periodo', 'D')})"
+                    + (f" con una variación acumulada de {cambio:+.2f} %." if cambio is not None else ".")
+                ),
+            }
+        )
+        if val_max is not None and val_min is not None:
+            hallazgos.append(
+                {
+                    "metrica": "Rango entre períodos",
+                    "texto": f"El valor por período osciló entre un mínimo de {val_min:,.2f} y un máximo de {val_max:,.2f}.",
+                }
+            )
+    else:
+        hallazgos.append(
+            {
+                "metrica": "Estructura del dataset",
+                "texto": f"El conjunto activo contiene {len(df_trabajo):,} registros distribuidos en {len(cols_numericas)} variables numéricas y {len(cols_categoricas)} categóricas.",
+            }
+        )
+        if cols_numericas:
+            col_ej = cols_numericas[0]
+            serie = df_trabajo[col_ej].dropna()
+            if not serie.empty:
+                hallazgos.append(
+                    {
+                        "metrica": f"Referencia en «{col_ej}»",
+                        "texto": f"Presenta una media de {serie.mean():,.2f} y una mediana de {serie.median():,.2f}.",
+                    }
+                )
+
+    return {
+        "resumen": (
+            f"Síntesis automática generada en modo local (sin clave de Gemini) sobre {len(df_trabajo):,} registros "
+            f"bajo el perfil {perfil.capitalize()}."
+        ),
+        "hallazgos": hallazgos,
+        "advertencias": [
+            "Esta síntesis se calculó mediante reglas determinísticas sobre las métricas activas.",
+        ],
+        "siguiente_paso": "Ingresa una clave API de Gemini en la barra lateral si deseas obtener narrativa contextual y sugerencias personalizadas de gráficos.",
+    }
 
 
 # ---- SECCIÓN 1: VALIDACIÓN DE SESIÓN Y LECTURA DEL DATASET DE TRABAJO ----
@@ -35,7 +132,8 @@ if df_trabajo.empty:
         st.switch_page("pages/2_Preparacion.py")
     st.stop()
 
-tipos_trabajo = detectar_tipos(df_trabajo)
+tipos_trabajo = _tipos_cacheados(df_trabajo)
+ficha_trabajo = st.session_state.get("ficha") or _ficha_cacheada(df_trabajo)
 
 
 # Contenedor principal con bordes redondeados que envuelve toda la pantalla
@@ -43,7 +141,11 @@ with st.container(key="lienzo_analisis"):
 
     # ---- SECCIÓN 2: ENCABEZADO PRINCIPAL Y PÍLDORA DE ESTADO ----
 
-    decision_actual = st.session_state.get("decision") or {"perfil": "generico", "roles": {}, "origen": "generico"}
+    decision_actual = st.session_state.get("decision") or {
+        "perfil": "generico",
+        "roles": {},
+        "origen": "generico",
+    }
     perfil_tag = decision_actual.get("perfil", "generico").upper()
 
     st.markdown(
@@ -100,7 +202,6 @@ with st.container(key="lienzo_analisis"):
     st.markdown(
         """
         <style>
-        /* Contenedor principal que envuelve toda la vista de Análisis */
         .st-key-lienzo_analisis {
             background: linear-gradient(145deg, #f5f5f5 0%, #ffffff 100%) !important;
             border: 1px solid #DCDFE4 !important;
@@ -109,7 +210,6 @@ with st.container(key="lienzo_analisis"):
             box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05) !important;
         }
 
-        /* Barra de navegación en cápsula gris para las 3 pestañas */
         [data-testid="stTabs"] [role="tablist"] {
             display: flex !important;
             width: 100% !important;
@@ -161,7 +261,6 @@ with st.container(key="lienzo_analisis"):
             font-weight: 700 !important;
         }
 
-        /* Tarjetas blancas redondeadas internas */
         .st-key-caja_perfil_compacto,
         .st-key-caja_kpis,
         .st-key-caja_estadisticas,
@@ -179,7 +278,6 @@ with st.container(key="lienzo_analisis"):
             box-shadow: 0 4px 16px rgba(0, 0, 0, 0.03) !important;
         }
 
-        /* Tarjetas de métricas centradas */
         div[data-testid="stMetric"] {
             background-color: #f5f5f5 !important;
             margin: 0 8px !important;
@@ -213,7 +311,6 @@ with st.container(key="lienzo_analisis"):
             width: 100% !important;
         }
 
-        /* Diseño global de tablas st.table */
         div[data-testid="stTable"] {
             border: none !important;
             border-radius: 16px !important;
@@ -266,7 +363,6 @@ with st.container(key="lienzo_analisis"):
             border-bottom: none !important;
         }
 
-        /* Ventana de Chatbot suave y limpia */
         .st-key-ventana_chat {
             background-color: #F8FAFC !important;
             border: 1px solid #E2E8F0 !important;
@@ -291,7 +387,6 @@ with st.container(key="lienzo_analisis"):
             font-size: 0.92rem !important;
         }
 
-        /* Botones de acción principales en negro píldora (52px de alto) */
         .st-key-caja_perfil_compacto div[data-testid="stButton"] button,
         .st-key-caja_interpretacion_ia div[data-testid="stButton"] button,
         .st-key-caja_sugerencias_ia div[data-testid="stButton"] button,
@@ -314,7 +409,6 @@ with st.container(key="lienzo_analisis"):
             justify-content: center !important;
         }
 
-        /* Botones secundarios suaves (Limpiar chat / Volver) también a 52px */
         .st-key-caja_chatbot_pedidos div[data-testid="stButton"] button,
         .st-key-caja_cierre_html div[data-testid="stButton"] button {
             background-color: #f5f5f5 !important;
@@ -331,7 +425,6 @@ with st.container(key="lienzo_analisis"):
             justify-content: center !important;
         }
 
-        /* Cajitas de st.selectbox (React Aria) a 52px de alto */
         .st-key-lienzo_analisis [role="group"][data-rac] {
             min-height: 52px !important;
             height: 52px !important;
@@ -356,7 +449,6 @@ with st.container(key="lienzo_analisis"):
             color: #64748B !important;
         }
 
-        /* Tarjetas de sugerencias de IA */
         div[class*="st-key-tarjeta_sug_"] {
             background-color: #f5f5f5 !important;
             border: none !important;
@@ -371,7 +463,6 @@ with st.container(key="lienzo_analisis"):
             text-align: center !important;
         }
 
-        /* Cajitas desplegables (st.expander) con el mismo estilo de los selectores */
         .st-key-lienzo_analisis details {
             background-color: #ffffff !important;
             border: 1px solid #DCDFE4 !important;
@@ -460,7 +551,7 @@ with st.container(key="lienzo_analisis"):
                         ">DOMINIO</span>
                     </div>
                     <p style="margin: 0.2rem 0 0.75rem 0; font-size: 0.88rem; color: #64748B;">
-                        Selecciona el enfoque del dataset (general, temporal o comercial) y asigna las columnas clave, o deja que Gemini las detecte.
+                        Selecciona el enfoque de tu archivo (general, temporal o comercial) y asigna las columnas clave, o deja que Gemini las detecte.
                     </p>
                     """,
                     unsafe_allow_html=True,
@@ -468,35 +559,13 @@ with st.container(key="lienzo_analisis"):
 
             with col_p_ia:
                 if st.button("Proponer con IA", key="btn_proponer_perfil", use_container_width=True):
-                    # --- DEBO INTEGRAR ---
-                    # Rol 4 (ia.py): `crear_cliente(clave_api)` y `proponer_perfil(cliente, crear_ficha(df_trabajo), contexto_usuario)`.
-                    tiene_fecha = any(t == "fecha" or "date" in c.lower() or "fecha" in c.lower() for c, t in tipos_trabajo.items())
-                    tiene_monto = any(k in c.lower() for c in cols_numericas for k in ["total", "sales", "venta", "monto", "price"])
-
-                    if tiene_monto and cols_categoricas:
-                        perfil_sug = "comercial"
-                        roles_sug = {"monto": cols_numericas[0], "categoria": cols_categoricas[0]}
-                        justificacion = "Se identificaron columnas de monto numérico y categorías comerciales."
-                    elif tiene_fecha and cols_numericas:
-                        col_f = [c for c, t in tipos_trabajo.items() if t == "fecha" or "date" in c.lower() or "fecha" in c.lower()][0]
-                        perfil_sug = "temporal"
-                        roles_sug = {"fecha": col_f, "valor": cols_numericas[0]}
-                        justificacion = "Se identificó una serie cronológica con mediciones numéricas."
-                    else:
-                        perfil_sug = "generico"
-                        roles_sug = {}
-                        justificacion = "Estructura tabular general analizada con el perfil genérico."
-
-                    st.session_state["decision"] = {
-                        "perfil": perfil_sug,
-                        "roles": roles_sug,
-                        "origen": "ia" if clave_api else "generico",
-                        "confianza": 0.88 if clave_api else 0.60,
-                        "justificacion": justificacion,
-                    }
+                    with st.spinner("Consultando perfil con Gemini..."):
+                        cliente_ia = crear_cliente(clave_api)
+                        decision_ia = proponer_perfil(cliente_ia, ficha_trabajo, contexto_usuario)
+                    st.session_state["decision"] = decision_ia
+                    st.session_state["interpretacion"] = None
                     st.rerun()
 
-            # Usa el diccionario oficial `PERFILES` de analisis.py (Rol 2)
             opciones_perfil = list(PERFILES.keys())
             perfil_previo = decision_actual.get("perfil", "generico")
             idx_perfil = opciones_perfil.index(perfil_previo) if perfil_previo in opciones_perfil else 0
@@ -505,9 +574,9 @@ with st.container(key="lienzo_analisis"):
                 options=opciones_perfil,
                 index=idx_perfil,
                 format_func=lambda x: {
-                    "generico": "Genérico (Estadística general y correlaciones)",
-                    "temporal": "Temporal (Series de tiempo y media móvil)",
-                    "comercial": "Comercial (Ventas, Pareto y patrones semanales)",
+                    "generico": "Genérico (Resumen general de cualquier tabla)",
+                    "temporal": "Temporal (Evolución por fechas o períodos)",
+                    "comercial": "Comercial (Ventas, productos top y días clave)",
                 }.get(x, x.capitalize()),
             )
 
@@ -520,7 +589,9 @@ with st.container(key="lienzo_analisis"):
                 for idx, (nombre_rol, meta_rol) in enumerate(roles_definidos.items()):
                     with cols_roles[idx]:
                         etiqueta_req = "Obligatorio" if meta_rol["obligatorio"] else "Opcional"
-                        opciones_col = cols_todas if meta_rol["obligatorio"] else ["(Ninguna)"] + cols_todas
+                        tipo_esperado = meta_rol["tipo"]
+                        candidatas = [c for c, t in tipos_trabajo.items() if t == tipo_esperado] or cols_todas
+                        opciones_col = candidatas if meta_rol["obligatorio"] else ["(Ninguna)"] + candidatas
                         valor_def = roles_previos.get(nombre_rol)
                         idx_col = opciones_col.index(valor_def) if valor_def in opciones_col else 0
                         elegida = st.selectbox(
@@ -532,10 +603,15 @@ with st.container(key="lienzo_analisis"):
                         if elegida != "(Ninguna)":
                             roles_confirmados[nombre_rol] = elegida
 
+            origen_actual = (
+                "usuario"
+                if (perfil_elegido != perfil_previo or roles_confirmados != decision_actual.get("roles", {}))
+                else decision_actual.get("origen", "usuario")
+            )
             st.session_state["decision"] = {
                 "perfil": perfil_elegido,
                 "roles": roles_confirmados,
-                "origen": decision_actual.get("origen", "usuario"),
+                "origen": origen_actual,
                 "confianza": decision_actual.get("confianza", 1.0),
                 "justificacion": decision_actual.get("justificacion", ""),
             }
@@ -544,8 +620,27 @@ with st.container(key="lienzo_analisis"):
 
             if decision_actual.get("justificacion"):
                 st.caption(f"**Motivo:** {decision_actual['justificacion']}")
-                
-        # Tarjeta 2: Panorama general (KPIs)
+
+            with st.expander("¿No sabes cuál perfil elegir? Ver guía rápida para tu negocio"):
+                st.markdown(
+                    """
+                    El **perfil** le indica a DataLizer qué preguntas clave debe responder sobre tu archivo:
+
+                    * **Comercial (Ideal para ventas, facturación y clientes):**  
+                      Úsalo si tienes una columna de **dinero o ventas**, una **fecha** y una **categoría** (productos, sucursales, vendedores).  
+                      *¿Qué incluye?* Total vendido, ticket promedio, qué pocos productos generan el **80 % de tus ingresos** (Pareto) y qué días de la semana vendes más.
+
+                    * **Temporal (Ideal para evolución mes a mes o día a día):**  
+                      Úsalo si quieres ver cómo sube o baja un indicador en el tiempo (gastos, visitas, producción, inventario) usando una **fecha** y un **valor numérico**.  
+                      *¿Qué incluye?* Crecimiento o caída porcentual, el mejor y peor período, y la tendencia suavizada (sin picos aislados).
+
+                    * **Genérico (Ideal para cualquier tabla o encuesta):**  
+                      Úsalo si tu archivo no tiene fechas o no es de ventas (por ejemplo: encuestas de satisfacción, inventario estático, listados de personal o calificaciones).  
+                      *¿Qué incluye?* Promedios, mínimos, máximos, distribución de valores y relación entre columnas numéricas.
+                    """
+                )
+
+        # Tarjeta 2: Panorama general (KPIs reales calculados por Rol 2)
         with st.container(key="caja_kpis"):
             st.markdown(
                 """
@@ -564,20 +659,49 @@ with st.container(key="lienzo_analisis"):
                 unsafe_allow_html=True,
             )
 
-            # --- DEBO INTEGRAR ---
-            # Rol 2 (analisis.py): conectar `calcular_perfil(df_trabajo, perfil_elegido, roles_confirmados)`
-            # cuando terminen Sección 3 de analisis.py.
-            st.session_state["metricas"] = {
-                "filas": int(len(df_trabajo)),
-                "columnas": int(df_trabajo.shape[1]),
-                "perfil": perfil_elegido,
-            }
+            error_perfil = None
+            try:
+                metricas = calcular_perfil(df_trabajo, perfil_elegido, roles_confirmados)
+            except ValueError as err:
+                error_perfil = str(err)
+                metricas = calcular_perfil(df_trabajo, "generico", {})
 
-            c1, c2, c3, c4 = st.columns(4)
-            c1.metric("Registros", f"{len(df_trabajo):,}")
-            c2.metric("Vars. numéricas", len(cols_numericas))
-            c3.metric("Vars. categóricas", len(cols_categoricas))
-            c4.metric("Perfil activo", perfil_elegido.capitalize())
+            st.session_state["metricas"] = metricas
+
+            if error_perfil:
+                st.warning(f"Configuración de roles incompleta ({error_perfil}). Mostrando métricas genéricas.")
+
+            if perfil_elegido == "comercial" and "total" in metricas:
+                ticket = metricas.get("ticket_promedio")
+                c1, c2, c3, c4 = st.columns(4)
+                c1.metric("Total acumulado", f"{metricas['total']:,.2f}")
+                c2.metric("Ticket promedio", f"{ticket:,.2f}" if ticket is not None else "N/D")
+                c3.metric("Categorías (80 % Pareto)", f"{metricas.get('categorias_80', 0):,}")
+                c4.metric("Registros analizados", f"{len(df_trabajo):,}")
+            elif perfil_elegido == "temporal" and "serie" in metricas:
+                serie_t = metricas["serie"]
+                cambio = metricas.get("cambio_porcentual")
+                val_max = metricas.get("maximo", {}).get("valor")
+                val_min = metricas.get("minimo", {}).get("valor")
+                c1, c2, c3, c4 = st.columns(4)
+                c1.metric("Períodos analizados", f"{len(serie_t):,}")
+                c2.metric("Cambio porcentual", f"{cambio:+.2f} %" if cambio is not None else "N/D")
+                c3.metric("Máximo por período", f"{val_max:,.2f}" if val_max is not None else "N/D")
+                c4.metric("Mínimo por período", f"{val_min:,.2f}" if val_min is not None else "N/D")
+            else:
+                c1, c2, c3, c4 = st.columns(4)
+                c1.metric("Registros", f"{len(df_trabajo):,}")
+                c2.metric("Vars. numéricas", len(cols_numericas))
+                c3.metric("Vars. categóricas", len(cols_categoricas))
+                c4.metric("Perfil activo", perfil_elegido.capitalize())
+
+            # Tablas complementarias propias del perfil si existen en las métricas
+            if perfil_elegido == "comercial" and isinstance(metricas.get("pareto"), pd.DataFrame) and not metricas["pareto"].empty:
+                with st.expander("Ver desglose de Pareto por categoría"):
+                    st.table(metricas["pareto"].head(15).round(2))
+            elif perfil_elegido == "temporal" and isinstance(metricas.get("serie"), pd.DataFrame) and not metricas["serie"].empty:
+                with st.expander("Ver serie agregada y media móvil"):
+                    st.table(metricas["serie"].tail(15).round(2))
 
         # Tarjeta 3: Estadística descriptiva (usa `estadisticas_descriptivas` oficial de Rol 2)
         with st.container(key="caja_estadisticas"):
@@ -607,12 +731,12 @@ with st.container(key="lienzo_analisis"):
 
     # --- PESTAÑA 2: GRÁFICOS Y ASISTENTE VISUAL ---
     with tab_graficos:
-        # Tarjeta 1: Gráficos fijos del perfil activo
+        # Tarjeta 1: Gráficos fijos y especiales del perfil activo
         with st.container(key="caja_graficos_perfil"):
             st.markdown(
                 f"""
                 <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.35rem;">
-                    <h3 style="margin: 0; font-size: 1.25rem; color: #111111;">Gráficos fijos del perfil ({perfil_elegido.capitalize()})</h3>
+                    <h3 style="margin: 0; font-size: 1.25rem; color: #111111;">Gráficos del perfil ({perfil_elegido.capitalize()})</h3>
                     <span style="
                         background-color: #864e5a96;
                         color: #ffffff;
@@ -625,58 +749,55 @@ with st.container(key="lienzo_analisis"):
                 """,
                 unsafe_allow_html=True,
             )
-            st.caption("Visualizaciones base generadas automáticamente según el perfil activo, cada una con su código reproducible en Python.")
+            st.caption("Visualizaciones generadas automáticamente según el perfil activo, con su código reproducible en Python.")
 
-            # --- DEBO INTEGRAR ---
-            # Reemplazar este bloque cuando Rol 2 termine `graficos_perfil(df_trabajo, perfil_elegido, roles_confirmados)`.
-            figuras_perfil = []
-            col_g1, col_g2 = st.columns(2, gap="large")
+            figuras_perfil: list[tuple[str, Figure] | Figure] = []
 
-            with col_g1:
-                if cols_numericas:
-                    espec_1 = {
-                        "tipo": "histograma",
-                        "x": cols_numericas[0],
-                        "transformacion": "ninguna",
-                        "y": None,
-                        "agregacion": "ninguna",
-                        "titulo": f"Distribución de {cols_numericas[0]}",
-                    }
-                    fig1 = graficar(df_trabajo, espec_1)
-                    st.pyplot(fig1)
-                    figuras_perfil.append(fig1)
-                    with st.expander("Ver código fuente"):
-                        st.code(generar_codigo(espec_1, nombre), language="python")
+            if error_perfil:
+                st.info("Asigna las columnas obligatorias en «Resumen y métricas» para ver los gráficos especializados del perfil.")
+            else:
+                especs_perfil = graficos_perfil(df_trabajo, perfil_elegido, roles_confirmados)
+                if especs_perfil:
+                    for inicio in range(0, len(especs_perfil), 2):
+                        fila_especs = especs_perfil[inicio : inicio + 2]
+                        cols_g = st.columns(len(fila_especs), gap="large")
+                        for idx_col, espec_p in enumerate(fila_especs):
+                            with cols_g[idx_col]:
+                                errores_p = validar_especificacion(espec_p, tipos_trabajo)
+                                if errores_p:
+                                    st.warning(errores_p[0])
+                                    continue
+                                try:
+                                    fig_p = graficar(df_trabajo, espec_p)
+                                    st.pyplot(fig_p)
+                                    titulo_p = espec_p.get("titulo") or f"Gráfico {inicio + idx_col + 1}"
+                                    figuras_perfil.append((titulo_p, fig_p))
+                                    with st.expander("Ver código fuente"):
+                                        st.code(generar_codigo(espec_p, nombre), language="python")
+                                except ValueError as err:
+                                    st.warning(str(err))
 
-            with col_g2:
-                if cols_categoricas and cols_numericas:
-                    espec_2 = {
-                        "tipo": "barras",
-                        "x": cols_categoricas[0],
-                        "transformacion": "ninguna",
-                        "y": cols_numericas[0],
-                        "agregacion": "suma",
-                        "titulo": f"{cols_numericas[0]} por {cols_categoricas[0]}",
-                    }
-                    fig2 = graficar(df_trabajo, espec_2)
-                    st.pyplot(fig2)
-                    figuras_perfil.append(fig2)
-                    with st.expander("Ver código fuente"):
-                        st.code(generar_codigo(espec_2, nombre), language="python")
-                elif len(cols_numericas) >= 2:
-                    espec_2 = {
-                        "tipo": "dispersion",
-                        "x": cols_numericas[0],
-                        "transformacion": "ninguna",
-                        "y": cols_numericas[1],
-                        "agregacion": "ninguna",
-                        "titulo": f"{cols_numericas[0]} vs {cols_numericas[1]}",
-                    }
-                    fig2 = graficar(df_trabajo, espec_2)
-                    st.pyplot(fig2)
-                    figuras_perfil.append(fig2)
-                    with st.expander("Ver código fuente"):
-                        st.code(generar_codigo(espec_2, nombre), language="python")
+                # Visualizaciones especiales calculadas sobre las métricas del perfil (Rol 3)
+                figs_esp = graficos_especiales(perfil_elegido, metricas)
+                if figs_esp:
+                    st.markdown("<div style='margin-top: 0.75rem;'></div>", unsafe_allow_html=True)
+                    cols_esp = st.columns(len(figs_esp), gap="large")
+                    roles_str = ", ".join(f"'{k}': '{v}'" for k, v in roles_confirmados.items())
+                    codigo_esp = (
+                        f"import pandas as pd\n"
+                        f"from analisis import calcular_perfil\n"
+                        f"from graficos import graficos_especiales\n\n"
+                        f"df = pd.read_csv('{nombre}')\n"
+                        f"metricas = calcular_perfil(df, '{perfil_elegido}', {{{roles_str}}})\n"
+                        f"figuras = graficos_especiales('{perfil_elegido}', metricas)\n"
+                        f"figuras[0].savefig('grafico_especial_{perfil_elegido}.png', dpi=150, bbox_inches='tight')"
+                    )
+                    for idx_esp, fig_e in enumerate(figs_esp):
+                        with cols_esp[idx_esp]:
+                            st.pyplot(fig_e)
+                            figuras_perfil.append((f"Visualización especializada ({perfil_elegido})", fig_e))
+                            with st.expander("Ver código fuente"):
+                                st.code(codigo_esp, language="python")
 
             st.session_state["figuras"] = figuras_perfil
 
@@ -791,7 +912,17 @@ with st.container(key="lienzo_analisis"):
                         "titulo": f"{tipo_sel.capitalize()} de {y_sel if y_sel != '(Ninguna)' else x_sel} por {x_sel}",
                     }
 
-            # Valida y dibuja con las funciones oficiales de graficos.py (Rol 3)
+            with st.expander("¿Qué gráfico me conviene? Guía rápida de lectura"):
+                st.markdown(
+                    """
+                    * **Barras:** Para **comparar grupos** entre sí (ej. *ventas por producto*, *gastos por sucursal* o *clientes por ciudad*).
+                    * **Línea:** Para ver **cómo cambia algo en el tiempo** (ej. *ingresos por mes* o *pedidos por día de la semana*).
+                    * **Histograma:** Para ver **en qué rango se concentra la mayoría** de tus datos (ej. *si la mayoría de tus clientes compra entre $10 y $30*).
+                    * **Dispersión:** Para descubrir si **dos números tienen relación** entre sí (ej. *si a mayor descuento se venden más unidades*).
+                    * **Diagrama de caja (Boxplot):** Para detectar **valores fuera de lo normal** o comparar qué tan estables son tus ventas entre distintas categorías.
+                    """
+                )
+
             espec_activa = st.session_state.get("espec_explorada")
             if espec_activa and espec_activa.get("x") not in df_trabajo.columns:
                 st.session_state["espec_explorada"] = None
@@ -806,7 +937,8 @@ with st.container(key="lienzo_analisis"):
                     try:
                         fig_custom = graficar(df_trabajo, espec_activa)
                         st.pyplot(fig_custom)
-                        st.session_state["figuras_pedidas"] = [fig_custom]
+                        titulo_custom = espec_activa.get("titulo") or "Gráfico personalizado"
+                        st.session_state["figuras_pedidas"] = [(titulo_custom, fig_custom)]
 
                         with st.expander("Ver código fuente", expanded=True):
                             st.code(generar_codigo(espec_activa, nombre), language="python")
@@ -929,26 +1061,33 @@ with st.container(key="lienzo_analisis"):
                 texto_limpio = pedido_usuario.strip()
                 st.session_state["chat_analisis"].append({"role": "user", "content": texto_limpio})
 
-                # --- DEBO INTEGRAR ---
-                # Rol 4 (ia.py): `crear_cliente(clave_api)` y `traducir_pedido(cliente, texto_limpio, crear_ficha(df_trabajo))`.
-                if not clave_api:
+                cliente_ia = crear_cliente(clave_api)
+                if cliente_ia is None:
                     respuesta_ia = (
                         "Configura tu clave de Gemini en la barra lateral para traducir pedidos en lenguaje natural. "
                         "Mientras tanto, puedes construir cualquier gráfico desde el <strong>Constructor manual</strong> de arriba."
                     )
                 else:
-                    col_x_demo = cols_categoricas[0] if cols_categoricas else cols_todas[0]
-                    col_y_demo = cols_numericas[0] if cols_numericas else None
-                    espec_chat = {
-                        "tipo": "barras" if cols_categoricas else "histograma",
-                        "x": col_x_demo,
-                        "transformacion": "ninguna",
-                        "y": col_y_demo,
-                        "agregacion": "suma" if col_y_demo else "conteo",
-                        "titulo": texto_limpio.capitalize(),
-                    }
-                    st.session_state["espec_chat"] = espec_chat
-                    respuesta_ia = f"Gráfico generado para <strong>\"{texto_limpio}\"</strong>. Se muestra debajo con su código reproducible."
+                    with st.spinner("Traduciendo pedido..."):
+                        traduccion = traducir_pedido(cliente_ia, texto_limpio, ficha_trabajo)
+
+                    if traduccion is None:
+                        respuesta_ia = (
+                            "No se pudo interpretar el pedido en este momento. Intenta reformularlo indicando "
+                            "las columnas y el tipo de gráfico (barras, línea, histograma, dispersión o boxplot)."
+                        )
+                    elif traduccion.get("especificacion"):
+                        espec_chat = traduccion["especificacion"]
+                        errores_validacion = validar_especificacion(espec_chat, tipos_trabajo)
+                        if errores_validacion:
+                            st.session_state["espec_chat"] = None
+                            respuesta_ia = f"La propuesta no es compatible con los tipos de columna: {errores_validacion[0]}"
+                        else:
+                            st.session_state["espec_chat"] = espec_chat
+                            respuesta_ia = f"Gráfico generado: <strong>{espec_chat.get('titulo', texto_limpio)}</strong>. Se muestra debajo con su código reproducible."
+                    else:
+                        st.session_state["espec_chat"] = None
+                        respuesta_ia = traduccion.get("aclaracion") or "Necesito un poco más de detalle sobre qué columnas deseas graficar."
 
                 st.session_state["chat_analisis"].append({"role": "assistant", "content": respuesta_ia})
                 st.rerun()
@@ -960,11 +1099,15 @@ with st.container(key="lienzo_analisis"):
                 if errores_chat:
                     st.error(errores_chat[0])
                 else:
-                    fig_chat = graficar(df_trabajo, espec_desde_chat)
-                    st.pyplot(fig_chat)
-                    st.session_state["figuras_pedidas"] = [fig_chat]
-                    with st.expander("Ver código fuente", expanded=True):
-                        st.code(generar_codigo(espec_desde_chat, nombre), language="python")
+                    try:
+                        fig_chat = graficar(df_trabajo, espec_desde_chat)
+                        st.pyplot(fig_chat)
+                        titulo_chat = espec_desde_chat.get("titulo") or "Gráfico solicitado"
+                        st.session_state["figuras_pedidas"] = [(titulo_chat, fig_chat)]
+                        with st.expander("Ver código fuente", expanded=True):
+                            st.code(generar_codigo(espec_desde_chat, nombre), language="python")
+                    except ValueError as err:
+                        st.error(f"No se pudo dibujar el gráfico: {err}")
 
 
     # --- PESTAÑA 3: CONCLUSIONES E INFORME ---
@@ -993,51 +1136,41 @@ with st.container(key="lienzo_analisis"):
                 )
 
             with col_i_btn:
-                if st.button("Explicar métricas", key="btn_interpretar_ia", use_container_width=True):
-                    # --- DEBO INTEGRAR ---
-                    # Rol 4 (ia.py): `crear_cliente(clave_api)` e
-                    # `interpretar(cliente, decision_actual, metricas, acciones_limpieza, idioma_ia)`.
-                    sugerencias_demo = []
-                    if cols_categoricas and cols_numericas:
-                        sugerencias_demo.append(
-                            {
-                                "especificacion": {
-                                    "tipo": "barras",
-                                    "x": cols_categoricas[0],
-                                    "transformacion": "ninguna",
-                                    "y": cols_numericas[0],
-                                    "agregacion": "suma",
-                                    "titulo": f"Total de {cols_numericas[0]} por {cols_categoricas[0]}",
-                                },
-                                "motivo": "Identifica qué categoría concentra el mayor volumen acumulado.",
-                            }
+                if st.button("Explicar métricas", key="btn_explicar_metricas", use_container_width=True):
+                    clave = st.session_state.get("clave_api", "").strip()
+                    if not clave:
+                        st.session_state["interpretacion"] = _resumen_metricas_sin_ia(
+                            perfil_elegido,
+                            metricas,
+                            df_trabajo,
+                            cols_numericas,
+                            cols_categoricas,
                         )
-                    if cols_numericas:
-                        sugerencias_demo.append(
-                            {
-                                "especificacion": {
-                                    "tipo": "histograma",
-                                    "x": cols_numericas[0],
-                                    "transformacion": "ninguna",
-                                    "y": None,
-                                    "agregacion": "ninguna",
-                                    "titulo": f"Distribución de {cols_numericas[0]}",
-                                },
-                                "motivo": "Visualiza la dispersión y concentración de valores en la variable principal.",
-                            }
-                        )
-
-                    st.session_state["interpretacion"] = {
-                        "resumen": f"El dataset {nombre} cuenta con {len(df_trabajo):,} registros válidos bajo el perfil {perfil_elegido}.",
-                        "hallazgos": [
-                            {"texto": f"El análisis se calculó sobre {len(df_trabajo):,} filas limpias y {df_trabajo.shape[1]} columnas.", "metrica": "filas"},
-                        ],
-                        "advertencias": ["Revisar los valores atípicos detectados en Salud de los datos."],
-                        "supuestos": ["Los filtros aplicados en Preparación delimitan el universo analizado."],
-                        "siguiente_paso": "Revisar los gráficos generados y descargar el informe HTML.",
-                        "sugerencias": sugerencias_demo,
-                    }
+                        st.session_state["error_interp_ia"] = None
+                    else:
+                        with st.spinner("Analizando métricas con Gemini..."):
+                            try:
+                                cliente_ia = crear_cliente(clave)
+                                resultado_ia = interpretar(
+                                    cliente_ia,
+                                    decision_actual,
+                                    metricas,
+                                    acciones_limpieza,
+                                    idioma_ia,
+                                )
+                                if isinstance(resultado_ia, dict) and resultado_ia.get("resumen"):
+                                    st.session_state["interpretacion"] = resultado_ia
+                                    st.session_state["error_interp_ia"] = None
+                                else:
+                                    st.session_state["error_interp_ia"] = (
+                                        "Gemini no devolvió una respuesta válida. Verifica tu clave API o el modelo configurado en ia.py."
+                                    )
+                            except Exception as err:
+                                st.session_state["error_interp_ia"] = f"Error al consultar Gemini: {err}"
                     st.rerun()
+
+            if st.session_state.get("error_interp_ia"):
+                st.error(st.session_state["error_interp_ia"])
 
             interp = st.session_state.get("interpretacion")
 
@@ -1128,6 +1261,13 @@ with st.container(key="lienzo_analisis"):
 
             st.markdown(html_chat_notion, unsafe_allow_html=True)
 
+            if isinstance(interp, dict) and interp.get("sugerencias"):
+                cant_sug = len(interp["sugerencias"])
+                st.info(
+                    f"Gemini también generó **{cant_sug} sugerencia(s) de gráficos** para este análisis. "
+                    "Ve a la pestaña **Gráficos y asistente visual** para visualizarlas con un clic."
+                )
+
         # Tarjeta 2: Cierre de flujo y descarga del Informe HTML autocontenido
         with st.container(key="caja_cierre_html"):
             st.markdown(
@@ -1151,15 +1291,17 @@ with st.container(key="lienzo_analisis"):
             )
 
             todas_figuras = st.session_state.get("figuras", []) + st.session_state.get("figuras_pedidas", [])
-            ficha_actual = st.session_state.get("ficha") or crear_ficha(df_trabajo)
-            metricas_actuales = st.session_state.get("metricas") or {}
-            interp_actual = st.session_state.get("interpretacion") if isinstance(st.session_state.get("interpretacion"), dict) else None
+            interp_actual = (
+                st.session_state.get("interpretacion")
+                if isinstance(st.session_state.get("interpretacion"), dict)
+                else None
+            )
 
             html_reporte = generar_informe(
                 nombre=nombre,
-                ficha=ficha_actual,
+                ficha=ficha_trabajo,
                 decision=decision_actual,
-                metricas=metricas_actuales,
+                metricas=metricas,
                 acciones=acciones_limpieza,
                 figuras=todas_figuras,
                 interpretacion=interp_actual,
