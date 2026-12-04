@@ -72,7 +72,7 @@ Analizar datos todavía exige saber programar o dominar herramientas complejas:
 
 - **Tiempo perdido en limpieza:** Preparar y limpiar datos ocupa cerca del **38%** del tiempo de trabajo incluso entre profesionales (Anaconda, 2022), creando una curva empinada para analistas junior.
 - **Barrera de costo y madurez en pymes:** Las herramientas comerciales de inteligencia de negocios cuestan entre **USD 14 y USD 75** por usuario al mes y exigen formación técnica. En Panamá, las mipymes representan el **92%** de la estructura empresarial (Ampyme), pero según el BID el **70%** de las empresas en América Latina y el Caribe está en una etapa inicial de madurez analítica y solo el **3%** integra modelos analíticos.
-- **Principio de diseño — *«Python calcula; la IA propone y explica»*:** Todos los cálculos y gráficos se ejecutan de forma determinista con Python (`pandas`, `NumPy` y `Matplotlib`). La IA (Gemini) únicamente sugiere el perfil de análisis y redacta explicaciones sobre métricas ya calculadas —sin recibir nunca el dataset completo—, garantizando que la aplicación funcione al 100% incluso sin conexión a IA.
+- **Principio de diseño — *«Python calcula; la IA propone y explica»*:** Todos los cálculos y gráficos se ejecutan de forma determinista con Python (`pandas`, `NumPy` y `Matplotlib`). La IA (Gemini) únicamente sugiere el perfil de análisis y redacta explicaciones sobre métricas ya calculadas (sin recibir nunca el dataset completo), garantizando que la aplicación funcione al 100% incluso sin conexión a IA.
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>
 
@@ -172,16 +172,6 @@ streamlit run streamlit_app.py
 
 ### Equipo Py: Zero
 
-- Rol 1 · Datos, pruebas e integración: Noel Echeverría
-
-- Rol 2 · Análisis estadístico y perfiles: Desiree Luzardo
-
-- Rol 3 · Visualización, código e informe: Adrián Vallarino
-
-- Rol 4 · IA y presentación: Marcos Tello
-
-- Rol 5 · Aplicación y despliegue: Grace Solís
-
 <a href="https://github.com/profesor003-fundesteam/pyzero/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=profesor003-fundesteam/pyzero" alt="Contribuidores de DataLizer" />
 </a>
@@ -256,7 +246,7 @@ Los datos se usan sin modificar su contenido. Los errores de origen (por ejemplo
 
 Formato: `fecha · decisión · motivo · quién decidió`
 
-- `26/11/2026` · Separar el backend en 4 módulos puros (`datos`, `limpieza`, `analisis`, `graficos`) más `ia` desacoplada de Streamlit · Permitir pruebas unitarias sin interfaz y garantizar que la app funcione completa sin conexión a IA · Equipo Py:Zero
+- `26/11/2026` · Separar el backend en 3 módulos puros (`datos`, `analisis`, `graficos`) más `ia` desacoplada de Streamlit · Permitir pruebas unitarias sin interfaz y garantizar que la app funcione completa sin conexión a IA · Equipo Py:Zero
 - `26/11/2026` · El dataset de supermercado viene de la copia `faresashraf1001/supermarket-sales` (Apache 2.0) · No se pudo confirmar la licencia del original; la copia incluye su licencia y está documentada en `data/` y en «Fuentes de los datos» · Noel
 - `01/12/2026` · La columna de monto del supermercado es `Sales` (no `Total`); sucursales Alex, Cairo y Giza · El archivo descargado usa esos nombres; se actualizan roles, pruebas y el script del dataset con errores · Noel
 - `01/12/2026` · El dataset con errores se guarda en `data/supermarket_sales_con_errores.csv` (no en `data/muestras/`) · Coincide con la estructura de la sección 9 y con `DEMOS` · Noel
