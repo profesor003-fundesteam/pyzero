@@ -46,7 +46,7 @@
 Desde una interfaz guiada, perfila y limpia los datos de forma automática y registrada, los analiza según su dominio y explica los hallazgos en lenguaje claro. Está diseñada para resolver las necesidades de dos perfiles principales:
 
 - **Analistas junior:** Permite pasar paso a paso de un dataset crudo a un informe con conclusiones respaldadas por métricas reales, sin escribir código. Cada gráfico incluye una pestaña con el código reproducible en `pandas` y `Matplotlib` para que el analista aprenda buenas prácticas y pueda reutilizarlo en su trabajo.
-- **Pymes:** Ayuda a dueños y equipos de negocio a responder preguntas clave sobre su operación —como qué productos concentran el 80% de sus ventas, qué días venden más o cómo evoluciona el negocio— sin contratar a un especialista ni invertir en software propietario costoso.
+- **Pymes:** Ayuda a dueños y equipos de negocio a responder preguntas clave sobre su operación (como qué productos concentran el 80% de sus ventas, qué días venden más o cómo evoluciona el negocio) sin contratar a un especialista ni invertir en software propietario costoso.
 
 > **Visión de producto:** Este repositorio presenta el MVP funcional de la plataforma (carga de CSV/Excel, limpieza trazable, análisis por perfiles e informe HTML). A largo plazo, DataLizer se conectará directamente con los sistemas centrales de cada empresa (contabilidad, facturación, ventas e inventario) para centralizar y diagnosticar su información en un solo lugar.
 
@@ -72,7 +72,7 @@ Analizar datos todavía exige saber programar o dominar herramientas complejas:
 
 - **Tiempo perdido en limpieza:** Preparar y limpiar datos ocupa cerca del **38%** del tiempo de trabajo incluso entre profesionales (Anaconda, 2022), creando una curva empinada para analistas junior.
 - **Barrera de costo y madurez en pymes:** Las herramientas comerciales de inteligencia de negocios cuestan entre **USD 14 y USD 75** por usuario al mes y exigen formación técnica. En Panamá, las mipymes representan el **92%** de la estructura empresarial (Ampyme), pero según el BID el **70%** de las empresas en América Latina y el Caribe está en una etapa inicial de madurez analítica y solo el **3%** integra modelos analíticos.
-- **Principio de diseño — *«Python calcula; la IA propone y explica»*:** Todos los cálculos y gráficos se ejecutan de forma determinista con Python (`pandas`, `NumPy` y `Matplotlib`). La IA (Gemini) únicamente sugiere el perfil de análisis y redacta explicaciones sobre métricas ya calculadas (sin recibir nunca el dataset completo), garantizando que la aplicación funcione al 100% incluso sin conexión a IA.
+- **Principio de diseño *«Python calcula; la IA propone y explica»*:** Todos los cálculos y gráficos se ejecutan de forma determinista con Python (`pandas`, `NumPy` y `Matplotlib`). La IA (Gemini) únicamente sugiere el perfil de análisis y redacta explicaciones sobre métricas ya calculadas (sin recibir nunca el dataset completo), garantizando que la aplicación funcione al 100% incluso sin conexión a IA.
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>
 
