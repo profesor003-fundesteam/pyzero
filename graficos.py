@@ -509,12 +509,79 @@ def generar_informe(
     origen = decision.get("origen", "usuario")
     justificacion = interpretacion.get("resumen") or decision.get("justificacion") or "Análisis sin IA."
 
-    # Seleccionamos los datos básicos de la ficha para mostrarlos como tarjetas.
-    metadatos = {k: ficha.get(k) for k in ("filas", "columnas", "duplicados") if k in ficha}
-    if "tipos" in ficha:
-        metadatos["Tipos de columna"] = ficha["tipos"]
-    if "nulos" in ficha:
-        metadatos["Valores nulos por columna"] = ficha["nulos"]
+    # Solo estos tres valores van en las tarjetas de resumen.
+    metadatos = {
+        clave: ficha.get(clave)
+        for clave in ("filas", "columnas", "duplicados")
+        if clave in ficha
+    }
+
+    # Tipos, nulos y valores únicos se mostrarán juntos en una tabla.
+    tipos = ficha.get("tipos", {})
+    nulos = ficha.get("nulos", {})
+    unicos = ficha.get("unicos", {})
+
+    if not isinstance(tipos, Mapping):
+        tipos = {}
+    if not isinstance(nulos, Mapping):
+        nulos = {}
+    if not isinstance(unicos, Mapping):
+        unicos = {}
+
+    total_filas = int(ficha.get("filas", 0) or 0)
+    filas_tabla = []
+    total_nulos = 0
+    columnas_con_nulos = 0
+
+    for columna, tipo in tipos.items():
+        cantidad_nulos = int(nulos.get(columna, 0) or 0) 
+        cantidad_unicos = unicos.get(columna, "—")
+        
+        total_nulos += cantidad_nulos
+        columnas_con_nulos += cantidad_nulos > 0
+        
+        porcentaje_nulos = (
+            cantidad_nulos / total_filas * 100
+            if total_filas > 0 else 0
+        )
+        completitud = max(0, 100 - porcentaje_nulos)
+        clase_nulos = "nulos-alerta" if cantidad_nulos else "nulos-cero"
+
+        filas_tabla.append(
+            f"<tr>"
+            f"<td>{html.escape(str(columna))}</td>"
+            f"<td><span class='tipo-badge'>{html.escape(str(tipo))}</span></td>"
+            f"<td class='{clase_nulos}'>{cantidad_nulos} "
+            f"({porcentaje_nulos:.1f}%)</td>"
+            f"<td>{_valor_html(cantidad_unicos)}</td>"
+            f"<td><div class='barra-completitud'>"
+            f"<span style='width:{completitud:.1f}%'></span>"
+            f"</div>{completitud:.0f}%</td>"
+            f"</tr>"
+ )
+
+    total_celdas = total_filas * len(tipos)
+    porcentaje_completo = (
+        (total_celdas - total_nulos) / total_celdas * 100
+        if total_celdas > 0 else 0
+    )
+
+    resumen_calidad = (
+        f"{len(tipos)} columnas · {columnas_con_nulos} con valores nulos · "
+        f"{porcentaje_completo:.1f}% de celdas completas"
+    )
+
+    tabla_ficha_html = (
+        "<table class='ficha-tabla'>"
+        "<thead><tr>"
+        "<th>Columna</th><th>Tipo</th><th>Nulos</th>"
+        "<th>Valores únicos</th><th>Completitud</th>"
+        "</tr></thead>"
+        f"<tbody>{''.join(filas_tabla)}</tbody>"
+        "</table>"
+        if filas_tabla
+        else "<p class='muted'>No hay columnas para mostrar.</p>"
+    )
 
     # Cada métrica se convierte en una sección. Si es un DataFrame, se renderiza
     # como tabla; si es un valor simple, como texto legible.
@@ -541,26 +608,191 @@ def generar_informe(
             )
     # Estilos del informe: legible en pantalla y con reglas básicas para imprimirlo.
     css = """
-    :root { color-scheme: light; }
-    body { font-family: Arial, sans-serif; color: #172033; margin: 0 auto; max-width: 1050px; padding: 32px 24px; line-height: 1.5; }
-    h1, h2, h3 { color: #12305a; }
-    header { border-bottom: 3px solid #2563eb; margin-bottom: 24px; padding-bottom: 14px; }
-    .muted { color: #64748b; }
-    .tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-    .tarjeta, section { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; margin: 12px 0; }
-    .tabla { border-collapse: collapse; width: 100%; font-size: 0.9rem; display: block; overflow-x: auto; }
-    .tabla th { background: #eaf1ff; text-align: left; }
-    .tabla th, .tabla td { border-bottom: 1px solid #dbe3ee; padding: 7px 9px; }
-    figure { margin: 22px 0; page-break-inside: avoid; }
-    figure img { display: block; max-width: 100%; height: auto; margin-top: 8px; }
-    figcaption { font-weight: bold; }
-    dt { font-weight: bold; margin-top: 8px; } dd { margin-left: 0; }
-    @media print { body { max-width: none; padding: 10mm; } section, .tarjeta { break-inside: avoid; } }
+    :root { 
+        color-scheme: light; 
+    }
+
+    body { 
+        font-family: Arial, sans-serif; 
+        color: #172033; 
+        margin: 0 auto; 
+        max-width: 1050px; 
+        padding: 32px 24px; 
+        line-height: 1.5; 
+    }
+
+    h1, h2, h3 { 
+        color: #12305a; 
+    }
+
+    header { 
+        border-bottom: 3px solid #2563eb; 
+        margin-bottom: 24px; 
+        padding-bottom: 14px; 
+    }
+
+    .muted { 
+        color: #64748b; 
+    }
+
+    .tarjetas { 
+        display: grid; 
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px; 
+        margin: 16px 0 22px;
+    }
+
+    .kpi-card {
+        background: #ffffff;
+        border: 1px solid #dbe3ee;
+        border-radius: 12px;
+        padding: 16px 18px;
+    }
+
+    .kpi-label {
+        display: block;
+        color: #64748b;
+        font-size: 0.8rem;
+        margin-bottom: 5px;
+    }
+
+    .kpi-card strong {
+        color: #12305a;
+        font-size: 1.7rem;
+    }
+
+    .resumen-calidad {
+        background: #eff6ff;
+        border-left: 4px solid #2563eb;
+        border-radius: 6px;
+        margin: 16px 0;
+        padding: 11px 14px;
+    }
+
+    .tabla-wrap {
+        border: 1px solid #dbe3ee;
+        border-radius: 10px;
+        overflow-x: auto;
+    }
+
+    .ficha-tabla {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 0.9rem;
+    }
+
+    .ficha-tabla th {
+        background: #12305a;
+        color: #ffffff;
+        padding: 11px 13px;
+        text-align: left;
+    }
+
+    .ficha-tabla td {
+        border-bottom: 1px solid #e2e8f0;
+        padding: 10px 13px;
+    }
+
+    .ficha-tabla tbody tr:nth-child(even) {
+        background: #f8fafc;
+    }
+
+    .tipo-badge {
+        background: #eaf1ff;
+        border-radius: 999px;
+        color: #12305a;
+        padding: 3px 8px;
+    }
+
+    .nulos-cero {
+        color: #64748b;
+    }
+
+    .nulos-alerta {
+        color: #b45309;
+        font-weight: bold;
+    }
+
+    .barra-completitud {
+        background: #e2e8f0;
+        border-radius: 999px;
+        display: inline-block;
+        height: 7px;
+        margin-right: 7px;
+        overflow: hidden;
+        vertical-align: middle;
+        width: 65px;
+    }
+
+    .barra-completitud span {
+        background: #10b981;
+        display: block;
+        height: 100%;
+    }
+
+    section {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 14px;
+        margin: 12px 0;
+    }
+    
+    .tabla { 
+        border-collapse: collapse; 
+        width: 100%; 
+        font-size: 0.9rem; 
+        display: block; 
+        overflow-x: auto; 
+    }
+
+    .tabla th { 
+        background: #eaf1ff; 
+        text-align: left; 
+    }
+
+    .tabla th, .tabla td {
+        border-bottom: 1px solid #dbe3ee; 
+        padding: 7px 9px; 
+    }
+
+    figure { 
+        margin: 22px 0; 
+        page-break-inside: avoid; 
+    }
+
+    figure img { 
+        display: block; 
+        max-width: 100%; 
+        height: auto; 
+        margin-top: 8px; 
+    }
+
+    figcaption { 
+        font-weight: bold; 
+    }
+    
+    dt { 
+        font-weight: bold; 
+        margin-top: 8px; 
+    } 
+    
+    dd { 
+        margin-left: 0; 
+    }
+    
+    @media print { 
+        body { max-width: none; padding: 10mm; } 
+        section, .kpi-card { break-inside: avoid; } 
+    }
     """
     # Construimos los bloques finales del reporte y escapamos nombres/texto dinámico.
     cards = "".join(
-        f"<div class='tarjeta'><strong>{html.escape(str(k).capitalize())}</strong><br>{_valor_html(v)}</div>"
-        for k, v in metadatos.items()
+        f"<div class='kpi-card'>"
+        f"<span class='kpi-label'>{html.escape(str(clave).capitalize())}</span>"
+        f"<strong>{_valor_html(valor)}</strong>"
+        f"</div>"
+        for clave, valor in metadatos.items()
     ) or "<p class='muted'>No hay ficha técnica disponible.</p>"
     accion_html = _valor_html(acciones) if acciones else "<p class='muted'>No se registraron acciones de limpieza.</p>"
     idioma = html.escape(str(interpretacion.get("idioma", "es")))
@@ -570,7 +802,10 @@ def generar_informe(
 <title>Informe DataLizer · {html.escape(str(nombre))}</title><style>{css}</style></head><body>
 <header><h1>Informe DataLizer</h1><p><strong>Dataset:</strong> {html.escape(str(nombre))}</p>
 <p><strong>Perfil:</strong> {html.escape(str(perfil))} · <strong>Origen de la decisión:</strong> {html.escape(str(origen))}</p></header>
-<h2>Ficha técnica</h2><div class="tarjetas">{cards}</div>
+<h2>Ficha técnica</h2>
+<div class="tarjetas">{cards}</div>
+<div class="resumen-calidad">{resumen_calidad}</div>
+<div class="tabla-wrap">{tabla_ficha_html}</div>
 <h2>Interpretación</h2><p>{html.escape(str(justificacion))}</p>
 {f'<h3>Advertencias</h3>{advertencias}' if interpretacion.get('advertencias') else ''}
 <h2>Acciones de limpieza</h2>{accion_html}
