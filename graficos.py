@@ -29,8 +29,7 @@ _TRANSFORMACIONES = {"ninguna", "dia_semana", "mes", "anio"}
 _AGREGACIONES = {"suma", "promedio", "conteo", "mediana", "ninguna"}
 
 def _preparar_figura(titulo: str) -> tuple[Figure, Axes]:
-    # TODO(Noel): docstring
-    # TODO Rol 3: agregar colores y tamaños de letra comunes
+    # TODO Rol 3: docstring
     fig = Figure(figsize=(8, 4.5), constrained_layout=True, facecolor=_COLORES["fondo"])
     ax = fig.subplots()
     # Aplicamos aquí el formato común para que todos los gráficos se vean parte
@@ -55,8 +54,7 @@ def _texto_eje_x(columna: str, transformacion: str) -> str:
 # 2. Funciones de validación de los gráficos
 
 def validar_especificacion(espec: dict, tipos: dict[str, str]) -> list[str]:
-    # TODO(Noel): docstring
-    # TODO Rol 3: reemplazar por las reglas de la sección 4.2
+    # TODO Rol 3: docstring
     errores: list[str] = []
     if not isinstance(espec, Mapping):
         return ["La especificación debe ser un diccionario."]
@@ -104,6 +102,8 @@ def validar_especificacion(espec: dict, tipos: dict[str, str]) -> list[str]:
             errores.append("Para barras, la columna Y debe ser numérica.")
         if agregacion not in {"suma", "promedio", "mediana", "conteo"}:
             errores.append("Barras requiere suma, promedio, mediana o conteo.")
+        elif agregacion != "conteo" and y is None:
+            errores.append("Para sumar, promediar o sacar la mediana, elige una columna Y numérica.")
     elif tipo == "linea":
         if not es_fecha:
             errores.append("Línea requiere una columna de fecha como X.")
@@ -129,7 +129,7 @@ def _validar_o_lanzar(df: pd.DataFrame, espec: dict) -> None:
     # Para dibujar, basta con detenerse y mostrar el primer mensaje claro.
     errores = validar_especificacion(espec, detectar_tipos(df))
     if errores:
-        raise ValueError(errores[0])    
+        raise ValueError(errores[0])
 
 
 # 3. Funciones directas de graficación:
@@ -137,6 +137,11 @@ def _agrupar_para_grafico(df: pd.DataFrame, espec: dict) -> pd.DataFrame:
     """Usa la función compartida por el Rol 2; no duplica su lógica."""
     # analisis.agrupar aplica la transformación de fechas, la agregación y el
     # límite de categorías. Devuelve siempre las columnas "grupo" y "valor".
+    x = espec["x"]
+    if detectar_tipos(df[[x]])[x] == "fecha" and not pd.api.types.is_datetime64_any_dtype(df[x]):
+        # Si la fecha aún es texto, se convierte para que agrupar la ordene en el tiempo.
+        df = df.copy()
+        df[x] = pd.to_datetime(df[x], errors="coerce", format="mixed")
     return agrupar(
         df,
         espec["x"],
@@ -147,8 +152,7 @@ def _agrupar_para_grafico(df: pd.DataFrame, espec: dict) -> pd.DataFrame:
     )
 
 def graficar(df: pd.DataFrame, espec: dict) -> Figure:
-    # TODO(Noel): docstring
-    # TODO Rol 3: reemplazar por los 5 tipos del catálogo
+    # TODO Rol 3: docstring
     if not isinstance(df, pd.DataFrame):
         raise ValueError("Los gráficos requieren un DataFrame.")
     _validar_o_lanzar(df, espec)
@@ -236,8 +240,7 @@ def graficar(df: pd.DataFrame, espec: dict) -> Figure:
 
 
 def graficos_especiales(perfil: str, metricas: dict) -> list[Figure]:
-    # TODO(Noel): docstring
-    # TODO Rol 3: reemplazar por el mapa de calor, el Pareto y la serie con media móvil
+    # TODO Rol 3: docstring
     # Estos gráficos reciben resultados ya calculados por analisis.py. Aquí solo
     # se convierten en visualizaciones; no se vuelven a calcular las métricas.
     metricas = metricas or {}
@@ -309,8 +312,7 @@ def graficos_especiales(perfil: str, metricas: dict) -> list[Figure]:
 # 4. Funciones de código (Convierten especificaciones de la app en código de Python)
 
 def generar_codigo(espec: dict, nombre_archivo: str = "datos.csv") -> str:
-    # TODO(Noel): docstring
-    # TODO Rol 3: reemplazar por una plantilla por tipo de gráfico
+    # TODO Rol 3: docstring
     # Esta función no dibuja en la aplicación: arma y devuelve un texto Python
     # que el usuario puede copiar y ejecutar por su cuenta.
     # Validación estructural aquí; el catálogo de tipos depende del DataFrame real.
@@ -356,13 +358,13 @@ orden = sorted(df["_grupo"].dropna().unique())
         else:
             if tipo == "linea":
                 prep = f'''df[{x_repr}] = pd.to_datetime(df[{x_repr}], errors="coerce")
-        df["_grupo"] = df[{x_repr}]
-        orden = sorted(df["_grupo"].dropna().unique())
-        '''
+df["_grupo"] = df[{x_repr}]
+orden = sorted(df["_grupo"].dropna().unique())
+'''
             else:
                 prep = f'''df["_grupo"] = df[{x_repr}]
-        orden = None
-        '''
+orden = None
+'''
         # Si no se indica Y, o se pide conteo, contamos las filas de cada grupo.
         # Para las demás agregaciones aplicamos el método correspondiente a Y.
         if y is None or agg == "conteo":
@@ -380,7 +382,6 @@ else:
 
 fig, ax = plt.subplots(figsize=(8, 4.5))
 '''
-        chart += 'ax.bar(tabla.index.astype(str), tabla.values, color="#2563EB")\n' if tipo == "barras" else 'ax.plot(tabla.index.astype(str), tabla.values, color="#2563EB", marker="o")\n'
         if tipo == "barras":
             chart += 'ax.bar(tabla.index.astype(str), tabla.values, color="#2563EB")\n'
         elif trans == "ninguna":
@@ -495,9 +496,8 @@ def generar_informe(
     figuras: list[Figure],
     interpretacion: dict | None = None,
 ) -> str:
-    # TODO(Noel): docstring
-    # TODO Rol 3: reemplazar por el informe completo con tablas y figuras en base64
-     # Normalizamos argumentos opcionales para poder trabajar con diccionarios
+    # TODO Rol 3: docstring
+    # Normalizamos argumentos opcionales para poder trabajar con diccionarios
     # y listas vacíos cuando alguna etapa no tenga resultados.
     ficha = ficha or {}
     decision = decision or {}
