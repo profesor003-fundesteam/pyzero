@@ -583,14 +583,46 @@ def generar_informe(
         else "<p class='muted'>No hay columnas para mostrar.</p>"
     )
 
-    # Cada métrica se convierte en una sección. Si es un DataFrame, se renderiza
-    # como tabla; si es un valor simple, como texto legible.
+    # Los valores simples se muestran en tarjetas.
+    # Las tablas y listas se mantienen en secciones de ancho completo.
+    tarjetas_metricas = []
     secciones_metricas = []
+
     for clave, valor in metricas.items():
-        # El informe se centra en las tablas pequeñas y cifras del perfil;
-        # DataFrames grandes se muestran en tablas HTML desplazables.
         titulo = html.escape(str(clave).replace("_", " ").capitalize())
-        secciones_metricas.append(f"<section><h3>{titulo}</h3>{_valor_html(valor)}</section>")
+
+        es_valor_complejo = isinstance(
+            valor, (pd.DataFrame, pd.Series, Mapping)
+        ) or (
+            isinstance(valor, Sequence)
+            and not isinstance(valor, (str, bytes, bytearray))
+        )
+
+        if es_valor_complejo:
+            secciones_metricas.append(
+                f"<section><h3>{titulo}</h3>{_valor_html(valor)}</section>"
+            )
+        else:
+            tarjetas_metricas.append(
+                f"<div class='kpi-card'>"
+                f"<span class='kpi-label'>{titulo}</span>"
+                f"<strong>{_valor_html(valor)}</strong>" 
+                f"</div>"
+            )
+
+    metricas_html = ""
+
+    if tarjetas_metricas:
+        metricas_html += (
+            f"<div class='tarjetas'>{''.join(tarjetas_metricas)}</div>"
+        )
+
+    metricas_html += "".join(secciones_metricas)
+
+    if not metricas_html:
+        metricas_html = (
+            "<p class='muted'>No hay métricas disponibles.</p>"
+        )
 
     # Cada Figure se serializa como PNG base64 y queda dentro del HTML exportado.
     # También se acepta (título, Figure) para que la interfaz pueda poner nombres.
@@ -798,6 +830,9 @@ def generar_informe(
     idioma = html.escape(str(interpretacion.get("idioma", "es")))
     advertencias = _valor_html(interpretacion.get("advertencias", []))
     return f"""<!DOCTYPE html>
+
+
+
 <html lang="{idioma}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Informe DataLizer · {html.escape(str(nombre))}</title><style>{css}</style></head><body>
 <header><h1>Informe DataLizer</h1><p><strong>Dataset:</strong> {html.escape(str(nombre))}</p>
@@ -809,7 +844,7 @@ def generar_informe(
 <h2>Interpretación</h2><p>{html.escape(str(justificacion))}</p>
 {f'<h3>Advertencias</h3>{advertencias}' if interpretacion.get('advertencias') else ''}
 <h2>Acciones de limpieza</h2>{accion_html}
-<h2>Métricas del perfil</h2>{''.join(secciones_metricas) if secciones_metricas else '<p class="muted">No hay métricas disponibles.</p>'}
+<h2>Métricas del perfil</h2>{metricas_html}
 <h2>Gráficos</h2>{''.join(imagenes) if imagenes else '<p class="muted">No se generaron gráficos.</p>'}
 <footer class="muted"><p>Generado por DataLizer.</p></footer></body></html>"""
 
