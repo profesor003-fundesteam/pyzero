@@ -1,27 +1,7 @@
 import streamlit as st
 import pandas as pd
-from datos import DEMOS, RUTA_DATOS, crear_ficha
+from datos import DEMOS, cargar_archivo, cargar_demo, crear_ficha
 
-# --- DEBO INTEGRAR ---
-# Cuando Rol 1 (Noel) termine `cargar_archivo` y `cargar_demo` en datos.py,
-# descomentar la siguiente línea y eliminar `leer_dataset_local`:
-# from datos import cargar_archivo, cargar_demo
-
-
-@st.cache_data
-def leer_dataset_local(nombre_archivo: str) -> pd.DataFrame:
-    """
-    Lee un CSV de ejemplo desde RUTA_DATOS y lo deja en caché.
-    Ojo: Mientras Rol 1 termina `cargar_demo`, lee el archivo real indicado en DEMOS.
-    """
-    ruta_oficial = RUTA_DATOS / nombre_archivo
-    if not ruta_oficial.exists():
-        archivos_en_data = [f.name for f in RUTA_DATOS.glob("*")] if RUTA_DATOS.exists() else []
-        raise FileNotFoundError(
-            f"No se encontró '{nombre_archivo}' en '{RUTA_DATOS}'. "
-            f"Archivos disponibles: {archivos_en_data}"
-        )
-    return pd.read_csv(ruta_oficial)
 
 # Fondo degradado suave y cabecera transparente (solo la coloqué en esta pag)
 st.markdown(
@@ -39,7 +19,7 @@ st.markdown(
 )
 
 
-def usar_dataset(df: pd.DataFrame, nombre: str, perfil_sugerido: str | None = None) -> None:
+def usar_dataset(df: pd.DataFrame, nombre: str) -> None:
     """
     Guarda el dataset elegido en `session_state`, genera su ficha inicial y reinicia el progreso anterior.
     Ojo: No borra `clave_api`, `idioma_ia` ni `contexto` para que el usuario no pierda lo que ya escribió.
@@ -64,25 +44,14 @@ def usar_dataset(df: pd.DataFrame, nombre: str, perfil_sugerido: str | None = No
     st.session_state["interpretacion"] = None
     st.session_state["espec_explorada"] = None
     st.session_state["espec_chat"] = None
-
-    if perfil_sugerido:
-        st.session_state["decision"] = {
-            "perfil": perfil_sugerido,
-            "roles": {},
-            "origen": "demo",
-            "justificacion": "",
-        }
-    else:
-        st.session_state["decision"] = None
+    st.session_state["decision"] = None
 
 
 def tarjeta_dataset(
     titulo: str,
     descripcion: str,
-    perfil: str,
     key: str,
     color: str = "#ffffff",
-    pastilla: str = "#864e5a96",
     color_desc: str = "#64748B",
 ) -> bool:
     """
@@ -112,19 +81,7 @@ def tarjeta_dataset(
                         {titulo}
                     </div>
                 </div>
-                <span style="
-                    display: inline-block;
-                    background-color: {pastilla};
-                    color: #ffffff;
-                    border-radius: 999px;
-                    padding: 0.15rem 0.9rem;
-                    font-size: 0.8rem;
-                    font-weight: 600;
-                    margin-bottom: 0.75rem;
-                ">
-                    Perfil: {perfil}
-                </span>
-                <div style="height: 42px; font-size: 0.88rem; color: {color_desc}; line-height: 1.4; overflow: hidden;">
+                <div style="height: 54px; font-size: 0.88rem; color: {color_desc}; line-height: 1.4; overflow: hidden;">
                     {descripcion}
                 </div>
             </div>
@@ -199,27 +156,20 @@ st.markdown(
 
 with st.container(key="contenedor_galeria"):
     columnas = st.columns(len(DEMOS))
-    pastillas = ["#e3b09ac1", "#864e5a96"]
 
     for indice, (nombre_demo, info) in enumerate(DEMOS.items()):
         with columnas[indice]:
-            perfil_etiqueta = info["perfil"].capitalize()
             if tarjeta_dataset(
                 titulo=nombre_demo,
                 descripcion=info["descripcion"],
-                perfil=perfil_etiqueta,
                 key=f"demo_{indice}",
                 color="#ffffff",
-                pastilla=pastillas[indice % 2],
             ):
                 try:
-                    # --- DEBO INTEGRAR ---
-                    # Reemplazar `leer_dataset_local(info["archivo"])` por `cargar_demo(nombre_demo)`
-                    # cuando Rol 1 elimine `_ejemplo()` en datos.py:
-                    df = leer_dataset_local(info["archivo"])
-                    usar_dataset(df, nombre_demo, perfil_sugerido=info["perfil"])
+                    df = cargar_demo(nombre_demo)
+                    usar_dataset(df, nombre_demo)
                     st.switch_page("pages/2_Preparacion.py")
-                except FileNotFoundError as error:
+                except ValueError as error:
                     st.error(str(error))
 
 
@@ -294,7 +244,7 @@ with st.container(key="contenedor_subida"):
     col_izq, col_der = st.columns([1.4, 1], gap="large")
 
     with col_izq:
-        # Ojo: El límite real de carga lo controla .streamlit/config.toml (maxUploadSize = 20)
+        # Ojo: El límite real de carga lo controla .streamlit/config.toml (maxUploadSize = 20) se debe modificar allá
         archivo_subido = st.file_uploader(
             "Arrastra o selecciona un archivo CSV o Excel (máx. 20 MB)",
             type=["csv", "xlsx"],
@@ -311,16 +261,8 @@ with st.container(key="contenedor_subida"):
 
         if archivo_subido is not None:
             try:
-                # --- DEBO INTEGRAR ---
-                # Reemplazar este bloque por `df_subido = cargar_archivo(archivo_subido)`
-                # cuando Rol 1 termine esa función en datos.py:
-                if archivo_subido.name.lower().endswith(".csv"):
-                    df_subido = pd.read_csv(archivo_subido)
-                else:
-                    df_subido = pd.read_excel(archivo_subido)
-
+                df_subido = cargar_archivo(archivo_subido)
                 usar_dataset(df_subido, archivo_subido.name)
                 st.switch_page("pages/2_Preparacion.py")
-
-            except Exception as error:
-                st.error(f"No se pudo leer el archivo: {error}")
+            except ValueError as error:
+                st.error(str(error))
