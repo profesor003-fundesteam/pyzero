@@ -574,18 +574,6 @@ def aplicar_filtros(df: pd.DataFrame, filtros: dict) -> pd.DataFrame:
     return df.loc[mascara.fillna(False).astype(bool)].copy()
 
 
-def nombre_descarga(nombre: str) -> str:
-    """
-    Devuelve el nombre base de los archivos descargados («limpio_<nombre sin extensión>»).
-    La página Análisis usa el mismo nombre en el código Python generado, para que
-    el código lea exactamente el CSV que el usuario descargó en Preparación.
-    """
-    base = str(nombre or "dataset")
-    if Path(base).suffix.lower() in (".csv", ".xlsx"):
-        base = Path(base).stem
-    return f"limpio_{base}"
-
-
 def a_csv(df: pd.DataFrame) -> bytes:
     """
     Convierte un DataFrame a un archivo .csv.

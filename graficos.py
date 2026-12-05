@@ -332,33 +332,32 @@ def generar_codigo(espec: dict, nombre_archivo: str = "datos.csv") -> str:
     # repr evita que nombres de columnas, títulos o rutas rompan la plantilla.
     x_repr, y_repr = repr(x), repr(y)
     titulo_repr, archivo_repr = repr(str(titulo)), repr(str(nombre_archivo))
-    lector = "read_excel" if str(nombre_archivo).lower().endswith(".xlsx") else "read_csv"
     encabezado = f'''import pandas as pd
 import matplotlib.pyplot as plt
 
-df = pd.{lector}({archivo_repr})
+df = pd.read_csv({archivo_repr})
 '''
     if tipo in {"barras", "linea"}:
         # Preparamos la columna X según la transformación elegida para las fechas.
         if trans == "dia_semana":
-            prep = f'''df[{x_repr}] = pd.to_datetime(df[{x_repr}], errors="coerce", format="mixed")
+            prep = f'''df[{x_repr}] = pd.to_datetime(df[{x_repr}], errors="coerce")
 dias = {repr(_DIAS)}
-df["_grupo"] = df[{x_repr}].dt.dayofweek.map(dict(enumerate(dias)))
+df["_grupo"] = df[{x_repr}].dt.dayofweek.map(lambda i: dias[i] if pd.notna(i) else None)
 orden = dias
 '''
         elif trans == "mes":
-            prep = f'''df[{x_repr}] = pd.to_datetime(df[{x_repr}], errors="coerce", format="mixed")
+            prep = f'''df[{x_repr}] = pd.to_datetime(df[{x_repr}], errors="coerce")
 df["_grupo"] = df[{x_repr}].dt.to_period("M").astype(str)
 orden = sorted(df["_grupo"].dropna().unique())
 '''
         elif trans == "anio":
-            prep = f'''df[{x_repr}] = pd.to_datetime(df[{x_repr}], errors="coerce", format="mixed")
+            prep = f'''df[{x_repr}] = pd.to_datetime(df[{x_repr}], errors="coerce")
 df["_grupo"] = df[{x_repr}].dt.year
 orden = sorted(df["_grupo"].dropna().unique())
 '''
         else:
             if tipo == "linea":
-                prep = f'''df[{x_repr}] = pd.to_datetime(df[{x_repr}], errors="coerce", format="mixed")
+                prep = f'''df[{x_repr}] = pd.to_datetime(df[{x_repr}], errors="coerce")
 df["_grupo"] = df[{x_repr}]
 orden = sorted(df["_grupo"].dropna().unique())
 '''
@@ -444,92 +443,6 @@ ax.set_ylabel({y_repr})
 fig.tight_layout()
 plt.show()
 '''
-
-
-def generar_codigo_especial(perfil: str, roles: dict, nombre_archivo: str = "datos.csv") -> str | None:
-    """Devuelve código pandas/Matplotlib independiente que reproduce el gráfico especial del perfil.
-
-    Repite los mismos pasos que analisis.py y graficos_especiales: mapa de calor de
-    correlaciones (genérico), Pareto por categoría (comercial) o serie con media
-    móvil de 7 periodos (temporal). Devuelve None si el perfil no tiene gráfico
-    especial o le falta un rol obligatorio.
-    """
-    roles = roles or {}
-    archivo_repr = repr(str(nombre_archivo))
-    lector = "read_excel" if str(nombre_archivo).lower().endswith(".xlsx") else "read_csv"
-    encabezado = f'''import pandas as pd
-import matplotlib.pyplot as plt
-
-df = pd.{lector}({archivo_repr})
-'''
-    if perfil == "generico":
-        return encabezado + '''corr = df.select_dtypes(include=["integer", "floating"]).corr()
-fig, ax = plt.subplots(figsize=(8, 4.5))
-imagen = ax.imshow(corr, cmap="RdBu_r", vmin=-1, vmax=1, aspect="auto")
-ax.set_xticks(range(len(corr.columns)), labels=corr.columns, rotation=35, ha="right")
-ax.set_yticks(range(len(corr.index)), labels=corr.index)
-fig.colorbar(imagen, ax=ax, label="Correlación")
-ax.set_title("Mapa de calor de correlaciones")
-fig.tight_layout()
-plt.show()
-'''
-    if perfil == "comercial":
-        monto, categoria = roles.get("monto"), roles.get("categoria")
-        if not monto or not categoria:
-            return None
-        return encabezado + f'''tabla = df.groupby({categoria!r})[{monto!r}].sum().sort_values(ascending=False)
-acumulado = tabla.cumsum() / tabla.sum() * 100
-tabla, acumulado = tabla.head(15), acumulado.head(15)
-etiquetas = tabla.index.astype(str)
-
-fig, ax = plt.subplots(figsize=(8, 4.5))
-ax.bar(etiquetas, tabla.values, color="#2563EB")
-ax.set_xlabel("Categoría")
-ax.set_ylabel("Valor")
-ax.tick_params(axis="x", labelrotation=30)
-ax2 = ax.twinx()
-ax2.plot(etiquetas, acumulado.values, color="#F59E0B", marker="o")
-ax2.axhline(80, color="#EF4444", linestyle="--", linewidth=1)
-ax2.set_ylim(0, 105)
-ax2.set_ylabel("Porcentaje acumulado")
-ax.set_title("Análisis de Pareto por categoría")
-fig.tight_layout()
-plt.show()
-'''
-    if perfil == "temporal":
-        fecha, valor = roles.get("fecha"), roles.get("valor")
-        if not fecha or not valor:
-            return None
-        return encabezado + f'''datos = pd.DataFrame({{
-    "fecha": pd.to_datetime(df[{fecha!r}], errors="coerce", format="mixed"),
-    "valor": pd.to_numeric(df[{valor!r}], errors="coerce"),
-}}).dropna()
-
-# Periodo según la separación típica entre fechas: diario, semanal o mensual.
-dias = datos["fecha"].dt.normalize().drop_duplicates().sort_values()
-separacion = dias.diff().median()
-periodo = "D"
-if separacion >= pd.Timedelta(days=28):
-    periodo = "ME"
-elif separacion >= pd.Timedelta(days=7):
-    periodo = "W"
-
-valores = datos.resample(periodo, on="fecha")["valor"].mean()
-media_movil = valores.rolling(7, min_periods=1).mean()
-hay_dato = valores.notna()
-
-fig, ax = plt.subplots(figsize=(8, 4.5))
-ax.plot(valores.index[hay_dato], valores[hay_dato], color="#2563EB", label="Valor")
-ax.plot(media_movil.index[hay_dato], media_movil[hay_dato], color="#F59E0B", label="Media móvil")
-ax.set_xlabel("Fecha")
-ax.set_ylabel("Valor")
-ax.legend(frameon=False)
-ax.set_title("Serie temporal y media móvil")
-fig.autofmt_xdate()
-fig.tight_layout()
-plt.show()
-'''
-    return None
 
 
 # 5. Funciones para el informe en HTML:
@@ -916,18 +829,6 @@ def generar_informe(
     accion_html = _valor_html(acciones) if acciones else "<p class='muted'>No se registraron acciones de limpieza.</p>"
     idioma = html.escape(str(interpretacion.get("idioma", "es")))
     advertencias = _valor_html(interpretacion.get("advertencias", []))
-    hallazgos_html = "".join(
-        f"<li><strong>{html.escape(str(h.get('metrica', '')))}:</strong> {html.escape(str(h.get('texto', '')))}</li>"
-        for h in interpretacion.get("hallazgos", []) or []
-        if isinstance(h, Mapping)
-    )
-    supuestos = interpretacion.get("supuestos") or []
-    siguiente_paso = interpretacion.get("siguiente_paso") or ""
-    conclusiones_html = (
-        (f"<h3>Hallazgos</h3><ul>{hallazgos_html}</ul>" if hallazgos_html else "")
-        + (f"<h3>Supuestos</h3>{_valor_html(supuestos)}" if supuestos else "")
-        + (f"<h3>Siguiente paso</h3><p>{html.escape(str(siguiente_paso))}</p>" if siguiente_paso else "")
-    )
     return f"""<!DOCTYPE html>
 
 
@@ -941,7 +842,6 @@ def generar_informe(
 <div class="resumen-calidad">{resumen_calidad}</div>
 <div class="tabla-wrap">{tabla_ficha_html}</div>
 <h2>Interpretación</h2><p>{html.escape(str(justificacion))}</p>
-{conclusiones_html}
 {f'<h3>Advertencias</h3>{advertencias}' if interpretacion.get('advertencias') else ''}
 <h2>Acciones de limpieza</h2>{accion_html}
 <h2>Métricas del perfil</h2>{metricas_html}

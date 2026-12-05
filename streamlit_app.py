@@ -1,15 +1,23 @@
-import html
-
 import streamlit as st
 import pandas as pd
 
-from ia import verificar_clave
+# --- ARRIBA EN app.py (junto a los imports) ---
+from ia import crear_cliente, proponer_perfil
 
 
 @st.cache_data(show_spinner=False, ttl=600)
 def _verificar_clave_gemini(clave: str) -> bool:
-    """Valida la clave con ia.verificar_clave (Rol 4) sin gastar cuota de generación."""
-    return verificar_clave(clave)
+    """Valida la clave haciendo un request real a través de Rol 4 (ia.py)."""
+    cliente = crear_cliente(clave)
+    if cliente is None:
+        return False
+    ficha_prueba = {
+        "filas": 1,
+        "columnas": [{"nombre": "valor", "tipo": "numerica", "nulos": 0, "unicos": 1}],
+        "muestra": [{"valor": 1}],
+    }
+    resultado = proponer_perfil(cliente, ficha_prueba, "")
+    return isinstance(resultado, dict) and resultado.get("origen") == "ia"
 
 # Configuración global de la ventana; debe ejecutarse antes que cualquier otro comando de Streamlit
 st.set_page_config(
@@ -28,7 +36,6 @@ VALORES_INICIALES = {
     "acciones": [],
     "problemas": None,
     "filtros": {},
-    "filtro_columna": None,
     "df_trabajo": None,
     "decision": None,
     "metricas": None,
@@ -197,7 +204,7 @@ def barra_lateral() -> None:
                 borde_estado = "rgba(34, 197, 94, 0.35)"
             elif clave_ingresada and clave_ingresada.strip():
                 punto_color = "#EF4444"
-                texto_estado = "Clave rechazada por Gemini · Revísala"
+                texto_estado = "Clave inválida · Revisar formato"
                 borde_estado = "rgba(239, 68, 68, 0.35)"
             else:
                 punto_color = "#94A3B8"
@@ -241,7 +248,7 @@ def barra_lateral() -> None:
         c_bar3 = "#111111" if paso3_ok else "#DCDFE4"
 
         if paso1_ok:
-            subtitulo_ds = f"{html.escape(str(dataset_activo))} · {len(df_actual):,} filas"
+            subtitulo_ds = f"{dataset_activo} · {len(df_actual):,} filas"
         else:
             subtitulo_ds = "No hay dataset cargado"
 
@@ -295,4 +302,4 @@ st.markdown(
     </div>
     """,
     unsafe_allow_html=True,
-)
+)
