@@ -1,4 +1,5 @@
 import html
+import inspect
 
 import streamlit as st
 import pandas as pd
@@ -25,6 +26,20 @@ def _tipos_cacheados(df: pd.DataFrame) -> dict[str, str]:
 @st.cache_data(show_spinner=False)
 def _ficha_cacheada(df: pd.DataFrame) -> dict:
     return crear_ficha(df)
+
+
+def _graficar_con_modo(df: pd.DataFrame, espec: dict, modo: str) -> Figure:
+    """Pasa `modo` a graficos.graficar si la función ya acepta ese parámetro."""
+    if "modo" in inspect.signature(graficar).parameters:
+        return graficar(df, espec, modo=modo)
+    return graficar(df, espec)
+
+
+def _graficos_especiales_con_modo(perfil: str, metricas: dict, modo: str) -> list[Figure]:
+    """Pasa `modo` a graficos.graficos_especiales si la función ya acepta ese parámetro."""
+    if "modo" in inspect.signature(graficos_especiales).parameters:
+        return graficos_especiales(perfil, metricas, modo=modo)
+    return graficos_especiales(perfil, metricas)
 
 
 def _resumen_metricas_sin_ia(
@@ -136,6 +151,7 @@ acciones_limpieza = st.session_state.get("acciones", [])
 filtros_activos = st.session_state.get("filtros", {})
 clave_api = st.session_state.get("clave_api", "")
 idioma_ia = st.session_state.get("idioma_ia", "es")
+tema_actual = st.session_state.get("tema_activo") or getattr(getattr(st.context, "theme", None), "type", None) or "light"
 
 if df_trabajo.empty:
     st.error("El dataset filtrado quedó sin filas. Ajusta los filtros en Preparación.")
@@ -162,10 +178,10 @@ with st.container(key="lienzo_analisis"):
     st.markdown(
         f"""
         <div style="margin-top: 0.25rem; margin-bottom: 2rem;">
-            <h1 style="margin: 0 0 0.5rem 0; font-size: 2.5rem; font-weight: 600; color: #111111;">
+            <h1 style="margin: 0 0 0.5rem 0; font-size: 2.5rem; font-weight: 600; color: var(--dl-texto);">
                 Análisis y visualización
             </h1>
-            <p style="margin: 0 0 0.85rem 0; font-size: 1.15rem; color: #64748B;">
+            <p style="margin: 0 0 0.85rem 0; font-size: 1.15rem; color: var(--dl-texto-sec);">
                 Configura el perfil de análisis, consulta métricas clave, genera gráficos con su código y exporta el informe.
             </p>
             <div style="
@@ -173,29 +189,30 @@ with st.container(key="lienzo_analisis"):
                 align-items: center;
                 flex-wrap: wrap;
                 gap: 10px;
-                background-color: #ffffff;
-                border: 1px solid #E2E8F0;
+                background-color: var(--dl-superficie);
+                border: 1px solid var(--dl-borde);
                 border-radius: 999px;
                 padding: 6px 16px;
                 font-size: 0.9rem;
-                color: #64748B;
+                color: var(--dl-texto-sec);
                 box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
             ">
                 <span style="
-                    background-color: #111111;
-                    color: #ffffff;
+                    background-color: var(--dl-hero);
+                    color: var(--dl-hero-texto);
                     font-weight: 600;
                     padding: 2px 10px;
                     border-radius: 999px;
                     font-size: 0.78rem;
                 ">DATASET ANALIZADO</span>
-                <strong style="color: #111111;">{nombre_html}</strong>
+                <strong style="color: var(--dl-texto);">{nombre_html}</strong>
                 <span>•</span>
                 <span>{df_trabajo.shape[0]:,} filas × {df_trabajo.shape[1]} columnas</span>
                 <span>•</span>
                 <span style="
-                    background-color: #f5f5f5;
-                    color: #111111;
+                    background-color: var(--dl-superficie-2);
+                    color: var(--dl-texto);
+                    border: 1px solid var(--dl-borde);
                     font-weight: 700;
                     padding: 2px 10px;
                     border-radius: 999px;
@@ -214,8 +231,8 @@ with st.container(key="lienzo_analisis"):
         """
         <style>
         .st-key-lienzo_analisis {
-            background: linear-gradient(145deg, #f5f5f5 0%, #ffffff 100%) !important;
-            border: 1px solid #DCDFE4 !important;
+            background: linear-gradient(145deg, var(--dl-fondo) 0%, var(--dl-superficie) 100%) !important;
+            border: 1px solid var(--dl-borde) !important;
             border-radius: 28px !important;
             padding: 2rem 2.25rem !important;
             box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05) !important;
@@ -224,11 +241,11 @@ with st.container(key="lienzo_analisis"):
         [data-testid="stTabs"] [role="tablist"] {
             display: flex !important;
             width: 100% !important;
-            background-color: #ECECEC !important;
+            background-color: var(--dl-superficie-2) !important;
             border-radius: 999px !important;
             padding: 6px 20px !important;
             gap: 24px !important;
-            border: none !important;
+            border: 1px solid var(--dl-borde) !important;
             margin-bottom: 1.5rem !important;
             align-items: center !important;
         }
@@ -238,7 +255,7 @@ with st.container(key="lienzo_analisis"):
         }
 
         [data-testid="stTabs"] [data-baseweb="tab-highlight"] {
-            background-color: #111111 !important;
+            background-color: var(--dl-primario) !important;
             height: 2.5px !important;
             border-radius: 999px !important;
         }
@@ -254,7 +271,7 @@ with st.container(key="lienzo_analisis"):
 
         [data-testid="stTabs"] button[role="tab"] p,
         [data-testid="stTabs"] div[data-testid="stTab"] p {
-            color: #6B7280 !important;
+            color: var(--dl-texto-sec) !important;
             font-weight: 500 !important;
             font-size: 0.92rem !important;
             margin: 0 !important;
@@ -263,12 +280,12 @@ with st.container(key="lienzo_analisis"):
 
         [data-testid="stTabs"] button[role="tab"]:hover p,
         [data-testid="stTabs"] div[data-testid="stTab"]:hover p {
-            color: #111111 !important;
+            color: var(--dl-primario) !important;
         }
 
         [data-testid="stTabs"] button[role="tab"][aria-selected="true"] p,
         [data-testid="stTabs"] div[data-testid="stTab"][aria-selected="true"] p {
-            color: #111111 !important;
+            color: var(--dl-texto) !important;
             font-weight: 700 !important;
         }
 
@@ -281,8 +298,8 @@ with st.container(key="lienzo_analisis"):
         .st-key-caja_selector_manual,
         .st-key-caja_chatbot_pedidos,
         .st-key-caja_cierre_html {
-            background-color: #ffffff !important;
-            border: none !important;
+            background-color: var(--dl-superficie) !important;
+            border: 1px solid var(--dl-borde) !important;
             border-radius: 24px !important;
             padding: 1.5rem 1.75rem !important;
             margin-bottom: 1.25rem !important;
@@ -290,7 +307,8 @@ with st.container(key="lienzo_analisis"):
         }
 
         div[data-testid="stMetric"] {
-            background-color: #f5f5f5 !important;
+            background-color: var(--dl-superficie-2) !important;
+            border: 1px solid var(--dl-borde) !important;
             margin: 0 8px !important;
             border-radius: 16px !important;
             padding: 1.8rem 1rem !important;
@@ -304,7 +322,7 @@ with st.container(key="lienzo_analisis"):
 
         div[data-testid="stMetric"] label,
         div[data-testid="stMetric"] label p {
-            color: #64748B !important;
+            color: var(--dl-texto-sec) !important;
             font-weight: 600 !important;
             font-size: 0.92rem !important;
             text-align: center !important;
@@ -314,7 +332,7 @@ with st.container(key="lienzo_analisis"):
 
         div[data-testid="stMetric"] [data-testid="stMetricValue"],
         div[data-testid="stMetric"] [data-testid="stMetricValue"] div {
-            color: #111111 !important;
+            color: var(--dl-texto) !important;
             font-weight: 800 !important;
             font-size: 2.1rem !important;
             justify-content: center !important;
@@ -326,20 +344,20 @@ with st.container(key="lienzo_analisis"):
             border: none !important;
             border-radius: 16px !important;
             overflow-x: auto !important;
-            background-color: #ffffff !important;
+            background-color: var(--dl-superficie) !important;
         }
 
         div[data-testid="stTable"] table {
             width: 100% !important;
             border-collapse: separate !important;
             border-spacing: 0 !important;
-            background-color: #ffffff !important;
+            background-color: var(--dl-superficie) !important;
             margin: 0 !important;
         }
 
         div[data-testid="stTable"] thead th {
-            background-color: #ECECEC !important;
-            color: #4B5563 !important;
+            background-color: var(--dl-superficie-2) !important;
+            color: var(--dl-texto-sec) !important;
             font-weight: 600 !important;
             font-size: 0.82rem !important;
             padding: 13px 16px !important;
@@ -359,11 +377,11 @@ with st.container(key="lienzo_analisis"):
 
         div[data-testid="stTable"] tbody td,
         div[data-testid="stTable"] tbody th {
-            background-color: #ffffff !important;
-            color: #374151 !important;
+            background-color: var(--dl-superficie) !important;
+            color: var(--dl-texto) !important;
             font-size: 0.88rem !important;
             padding: 13px 16px !important;
-            border-bottom: 1px solid #F1F5F9 !important;
+            border-bottom: 1px solid var(--dl-borde) !important;
             border-left: none !important;
             border-right: none !important;
             text-align: left !important;
@@ -375,15 +393,15 @@ with st.container(key="lienzo_analisis"):
         }
 
         .st-key-ventana_chat {
-            background-color: #F8FAFC !important;
-            border: 1px solid #E2E8F0 !important;
+            background-color: var(--dl-superficie-2) !important;
+            border: 1px solid var(--dl-borde) !important;
             border-radius: 20px !important;
             padding: 1.25rem !important;
         }
 
         .st-key-barra_escribir_chat [data-testid="stForm"] {
-            background-color: #ffffff !important;
-            border: 1px solid #DCDFE4 !important;
+            background-color: var(--dl-superficie) !important;
+            border: 1px solid var(--dl-borde) !important;
             border-radius: 999px !important;
             padding: 6px 10px 6px 18px !important;
             margin-top: 0.75rem !important;
@@ -394,7 +412,7 @@ with st.container(key="lienzo_analisis"):
             background-color: transparent !important;
             border: none !important;
             box-shadow: none !important;
-            color: #111111 !important;
+            color: var(--dl-texto) !important;
             font-size: 0.92rem !important;
         }
 
@@ -405,8 +423,8 @@ with st.container(key="lienzo_analisis"):
         .st-key-caja_chatbot_pedidos div[data-testid="stFormSubmitButton"] button,
         .st-key-caja_cierre_html div[data-testid="stDownloadButton"] button,
         .st-key-caja_cierre_html a {
-            background-color: #111111 !important;
-            color: #ffffff !important;
+            background-color: var(--dl-primario) !important;
+            color: var(--dl-sobre-primario) !important;
             border: none !important;
             border-radius: 999px !important;
             min-height: 52px !important;
@@ -420,11 +438,21 @@ with st.container(key="lienzo_analisis"):
             justify-content: center !important;
         }
 
+        .st-key-caja_perfil_compacto div[data-testid="stButton"] button p,
+        .st-key-caja_interpretacion_ia div[data-testid="stButton"] button p,
+        .st-key-caja_sugerencias_ia div[data-testid="stButton"] button p,
+        .st-key-caja_selector_manual div[data-testid="stButton"] button p,
+        .st-key-caja_chatbot_pedidos div[data-testid="stFormSubmitButton"] button p,
+        .st-key-caja_cierre_html div[data-testid="stDownloadButton"] button p,
+        .st-key-caja_cierre_html a p {
+            color: var(--dl-sobre-primario) !important;
+        }
+
         .st-key-caja_chatbot_pedidos div[data-testid="stButton"] button,
         .st-key-caja_cierre_html div[data-testid="stButton"] button {
-            background-color: #f5f5f5 !important;
-            color: #111111 !important;
-            border: 1px solid #E2E8F0 !important;
+            background-color: var(--dl-superficie-2) !important;
+            color: var(--dl-texto) !important;
+            border: 1px solid var(--dl-borde) !important;
             border-radius: 999px !important;
             min-height: 52px !important;
             height: 52px !important;
@@ -436,12 +464,17 @@ with st.container(key="lienzo_analisis"):
             justify-content: center !important;
         }
 
+        .st-key-caja_chatbot_pedidos div[data-testid="stButton"] button p,
+        .st-key-caja_cierre_html div[data-testid="stButton"] button p {
+            color: var(--dl-texto) !important;
+        }
+
         .st-key-lienzo_analisis [role="group"][data-rac] {
             min-height: 52px !important;
             height: 52px !important;
             border-radius: 14px !important;
-            border-color: #DCDFE4 !important;
-            background-color: #ffffff !important;
+            border-color: var(--dl-borde) !important;
+            background-color: var(--dl-superficie) !important;
             padding-left: 6px !important;
             padding-right: 6px !important;
             align-items: center !important;
@@ -451,18 +484,18 @@ with st.container(key="lienzo_analisis"):
             min-height: 48px !important;
             height: 48px !important;
             font-size: 0.95rem !important;
-            color: #111111 !important;
+            color: var(--dl-texto) !important;
         }
 
         .st-key-lienzo_analisis [role="group"][data-rac] button[aria-label="Open"] {
             height: 48px !important;
             background-color: transparent !important;
-            color: #64748B !important;
+            color: var(--dl-texto-sec) !important;
         }
 
         div[class*="st-key-tarjeta_sug_"] {
-            background-color: #f5f5f5 !important;
-            border: none !important;
+            background-color: var(--dl-superficie-2) !important;
+            border: 1px solid var(--dl-borde) !important;
             border-radius: 16px !important;
             padding: 1.5rem 1.25rem !important;
             margin: 0 4px 1.25rem 4px !important;
@@ -475,8 +508,8 @@ with st.container(key="lienzo_analisis"):
         }
 
         .st-key-lienzo_analisis details {
-            background-color: #ffffff !important;
-            border: 1px solid #DCDFE4 !important;
+            background-color: var(--dl-superficie) !important;
+            border: 1px solid var(--dl-borde) !important;
             border-radius: 14px !important;
             overflow: hidden !important;
             box-shadow: none !important;
@@ -489,13 +522,13 @@ with st.container(key="lienzo_analisis"):
             padding: 0 16px !important;
             display: flex !important;
             align-items: center !important;
-            background-color: #ffffff !important;
-            color: #111111 !important;
+            background-color: var(--dl-superficie) !important;
+            color: var(--dl-texto) !important;
             list-style: none !important;
         }
 
         .st-key-lienzo_analisis details > summary:hover {
-            background-color: #FAFAFA !important;
+            background-color: var(--dl-superficie-2) !important;
         }
 
         .st-key-lienzo_analisis details > summary span {
@@ -505,7 +538,7 @@ with st.container(key="lienzo_analisis"):
         }
 
         .st-key-lienzo_analisis details > summary p {
-            color: #111111 !important;
+            color: var(--dl-texto) !important;
             font-weight: 600 !important;
             font-size: 0.94rem !important;
             margin: 0 !important;
@@ -513,13 +546,13 @@ with st.container(key="lienzo_analisis"):
 
         .st-key-lienzo_analisis details [data-testid="stExpanderDetails"] {
             padding: 0.75rem 1rem 1rem 1rem !important;
-            border-top: 1px solid #F1F5F9 !important;
-            background-color: #ffffff !important;
+            border-top: 1px solid var(--dl-borde) !important;
+            background-color: var(--dl-superficie) !important;
         }
 
         .st-key-lienzo_analisis details [data-testid="stCode"] {
             border-radius: 12px !important;
-            border: 1px solid #E2E8F0 !important;
+            border: 1px solid var(--dl-borde) !important;
         }
         </style>
         """,
@@ -551,17 +584,17 @@ with st.container(key="lienzo_analisis"):
                 st.markdown(
                     """
                     <div style="display: flex; align-items: center; gap: 0.5rem;">
-                        <h3 style="margin: 0; font-size: 1.25rem; color: #111111;">Perfil de análisis y roles</h3>
+                        <h3 style="margin: 0; font-size: 1.25rem; color: var(--dl-texto);">Perfil de análisis y roles</h3>
                         <span style="
-                            background-color: #864e5a96;
-                            color: #ffffff;
+                            background-color: var(--dl-chip);
+                            color: var(--dl-chip-texto);
                             border-radius: 999px;
                             padding: 0.1rem 0.65rem;
                             font-size: 0.75rem;
                             font-weight: 700;
                         ">DOMINIO</span>
                     </div>
-                    <p style="margin: 0.2rem 0 0.75rem 0; font-size: 0.88rem; color: #64748B;">
+                    <p style="margin: 0.2rem 0 0.75rem 0; font-size: 0.88rem; color: var(--dl-texto-sec);">
                         Selecciona el enfoque de tu archivo (general, temporal o comercial) y asigna las columnas clave, o deja que Gemini las detecte.
                     </p>
                     """,
@@ -659,15 +692,15 @@ with st.container(key="lienzo_analisis"):
                     """
                     El **perfil** le indica a DataLizer qué preguntas clave debe responder sobre tu archivo:
 
-                    * **Comercial (Ideal para ventas, facturación y clientes):**  
+- **Comercial (Ideal para ventas, facturación y clientes):**  
                       Úsalo si tienes una columna de **dinero o ventas**, una **fecha** y una **categoría** (productos, sucursales, vendedores).  
                       *¿Qué incluye?* Total vendido, ticket promedio, qué pocos productos generan el **80 % de tus ingresos** (Pareto) y qué días de la semana vendes más.
 
-                    * **Temporal (Ideal para evolución mes a mes o día a día):**  
+- **Temporal (Ideal para evolución mes a mes o día a día):**  
                       Úsalo si quieres ver cómo sube o baja un indicador en el tiempo (gastos, visitas, producción, inventario) usando una **fecha** y un **valor numérico**.  
                       *¿Qué incluye?* Crecimiento o caída porcentual, el mejor y peor período, y la tendencia suavizada (sin picos aislados).
 
-                    * **Genérico (Ideal para cualquier tabla o encuesta):**  
+- **Genérico (Ideal para cualquier tabla o encuesta):**  
                       Úsalo si tu archivo no tiene fechas o no es de ventas (por ejemplo: encuestas de satisfacción, inventario estático, listados de personal o calificaciones).  
                       *¿Qué incluye?* Promedios, mínimos, máximos, distribución de valores y relación entre columnas numéricas.
                     """
@@ -678,10 +711,10 @@ with st.container(key="lienzo_analisis"):
             st.markdown(
                 """
                 <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.85rem;">
-                    <h3 style="margin: 0; font-size: 1.25rem; color: #111111;">Panorama general</h3>
+                    <h3 style="margin: 0; font-size: 1.25rem; color: var(--dl-texto);">Panorama general</h3>
                     <span style="
-                        background-color: #864e5a96;
-                        color: #ffffff;
+                        background-color: var(--dl-chip);
+                        color: var(--dl-chip-texto);
                         border-radius: 999px;
                         padding: 0.1rem 0.65rem;
                         font-size: 0.75rem;
@@ -741,10 +774,10 @@ with st.container(key="lienzo_analisis"):
             st.markdown(
                 """
                 <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem;">
-                    <h3 style="margin: 0; font-size: 1.25rem; color: #111111;">Estadísticas descriptivas</h3>
+                    <h3 style="margin: 0; font-size: 1.25rem; color: var(--dl-texto);">Estadísticas descriptivas</h3>
                     <span style="
-                        background-color: #864e5a96;
-                        color: #ffffff;
+                        background-color: var(--dl-chip);
+                        color: var(--dl-chip-texto);
                         border-radius: 999px;
                         padding: 0.1rem 0.65rem;
                         font-size: 0.75rem;
@@ -769,10 +802,10 @@ with st.container(key="lienzo_analisis"):
             st.markdown(
                 f"""
                 <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.35rem;">
-                    <h3 style="margin: 0; font-size: 1.25rem; color: #111111;">Gráficos del perfil ({perfil_elegido.capitalize()})</h3>
+                    <h3 style="margin: 0; font-size: 1.25rem; color: var(--dl-texto);">Gráficos del perfil ({perfil_elegido.capitalize()})</h3>
                     <span style="
-                        background-color: #864e5a96;
-                        color: #ffffff;
+                        background-color: var(--dl-chip);
+                        color: var(--dl-chip-texto);
                         border-radius: 999px;
                         padding: 0.1rem 0.65rem;
                         font-size: 0.75rem;
@@ -801,7 +834,7 @@ with st.container(key="lienzo_analisis"):
                                     st.warning(errores_p[0])
                                     continue
                                 try:
-                                    fig_p = graficar(df_trabajo, espec_p)
+                                    fig_p = _graficar_con_modo(df_trabajo, espec_p, tema_actual)
                                     st.pyplot(fig_p)
                                     titulo_p = espec_p.get("titulo") or f"Gráfico {inicio + idx_col + 1}"
                                     figuras_perfil.append((titulo_p, fig_p))
@@ -812,7 +845,7 @@ with st.container(key="lienzo_analisis"):
                                     st.warning(str(err))
 
                 # Visualizaciones especiales calculadas sobre las métricas del perfil (Rol 3)
-                figs_esp = graficos_especiales(perfil_elegido, metricas)
+                figs_esp = _graficos_especiales_con_modo(perfil_elegido, metricas, tema_actual)
                 if figs_esp:
                     st.markdown("<div style='margin-top: 0.75rem;'></div>", unsafe_allow_html=True)
                     cols_esp = st.columns(len(figs_esp), gap="large")
@@ -834,17 +867,17 @@ with st.container(key="lienzo_analisis"):
             st.markdown(
                 """
                 <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem;">
-                    <h3 style="margin: 0; font-size: 1.25rem; color: #111111;">Constructor manual y sugerencias</h3>
+                    <h3 style="margin: 0; font-size: 1.25rem; color: var(--dl-texto);">Constructor manual y sugerencias</h3>
                     <span style="
-                        background-color: #864e5a96;
-                        color: #ffffff;
+                        background-color: var(--dl-chip);
+                        color: var(--dl-chip-texto);
                         border-radius: 999px;
                         padding: 0.1rem 0.65rem;
                         font-size: 0.75rem;
                         font-weight: 700;
                     ">A MEDIDA</span>
                 </div>
-                <p style="margin: 0 0 1.15rem 0; font-size: 0.88rem; color: #64748B;">
+                <p style="margin: 0 0 1.15rem 0; font-size: 0.88rem; color: var(--dl-texto-sec);">
                     Ejecuta las recomendaciones de la IA o configura un gráfico personalizado seleccionando tipo, ejes y agregación.
                 </p>
                 """,
@@ -864,18 +897,19 @@ with st.container(key="lienzo_analisis"):
                                 f"""
                                 <div style="display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 0.9rem;">
                                     <span style="
-                                        background-color: #ffffff;
-                                        color: #111111;
+                                        background-color: var(--dl-superficie);
+                                        color: var(--dl-texto);
+                                        border: 1px solid var(--dl-borde);
                                         border-radius: 999px;
                                         padding: 3px 11px;
                                         font-size: 0.72rem;
                                         font-weight: 700;
                                         letter-spacing: 0.03em;
                                     ">SUGERENCIA IA · {tipo_badge}</span>
-                                    <h4 style="margin: 0.65rem 0 0.4rem 0; font-size: 1.1rem; font-weight: 800; color: #111111; line-height: 1.25;">
+                                    <h4 style="margin: 0.65rem 0 0.4rem 0; font-size: 1.1rem; font-weight: 800; color: var(--dl-texto); line-height: 1.25;">
                                         {html.escape(str(espec_s.get('titulo', '')))}
                                     </h4>
-                                    <p style="margin: 0; font-size: 0.85rem; color: #64748B; font-weight: 500; line-height: 1.45;">
+                                    <p style="margin: 0; font-size: 0.85rem; color: var(--dl-texto-sec); font-weight: 500; line-height: 1.45;">
                                         {html.escape(str(sug.get('motivo', '')))}
                                     </p>
                                 </div>
@@ -943,11 +977,11 @@ with st.container(key="lienzo_analisis"):
             with st.expander("¿Qué gráfico me conviene? Guía rápida de lectura"):
                 st.markdown(
                     """
-                    * **Barras:** Para **comparar grupos** entre sí (ej. *ventas por producto*, *gastos por sucursal* o *clientes por ciudad*).
-                    * **Línea:** Para ver **cómo cambia algo en el tiempo** (ej. *ingresos por mes* o *pedidos por día de la semana*).
-                    * **Histograma:** Para ver **en qué rango se concentra la mayoría** de tus datos (ej. *si la mayoría de tus clientes compra entre $10 y $30*).
-                    * **Dispersión:** Para descubrir si **dos números tienen relación** entre sí (ej. *si a mayor descuento se venden más unidades*).
-                    * **Diagrama de caja (Boxplot):** Para detectar **valores fuera de lo normal** o comparar qué tan estables son tus ventas entre distintas categorías.
+- **Barras:** Para **comparar grupos** entre sí (ej. *ventas por producto*, *gastos por sucursal* o *clientes por ciudad*).
+- **Línea:** Para ver **cómo cambia algo en el tiempo** (ej. *ingresos por mes* o *pedidos por día de la semana*).
+- **Histograma:** Para ver **en qué rango se concentra la mayoría** de tus datos (ej. *si la mayoría de tus clientes compra entre $10 y $30*).
+- **Dispersión:** Para descubrir si **dos números tienen relación** entre sí (ej. *si a mayor descuento se venden más unidades*).
+- **Diagrama de caja (Boxplot):** Para detectar **valores fuera de lo normal** o comparar qué tan estables son tus ventas entre distintas categorías.
                     """
                 )
 
@@ -963,7 +997,7 @@ with st.container(key="lienzo_analisis"):
                     st.error(f"Configuración incompatible: {errores_espec[0]}")
                 else:
                     try:
-                        fig_custom = graficar(df_trabajo, espec_activa)
+                        fig_custom = _graficar_con_modo(df_trabajo, espec_activa, tema_actual)
                         st.pyplot(fig_custom)
                         titulo_custom = espec_activa.get("titulo") or "Gráfico personalizado"
                         figuras_pedidas.append((titulo_custom, fig_custom))
@@ -984,21 +1018,21 @@ with st.container(key="lienzo_analisis"):
                         <span style="
                             width: 10px;
                             height: 10px;
-                            background-color: #22C55E;
+                            background-color: var(--dl-acento);
                             border-radius: 50%;
                             display: inline-block;
                         "></span>
-                        <h3 style="margin: 0; font-size: 1.25rem; color: #111111;">Asistente de gráficos con IA</h3>
+                        <h3 style="margin: 0; font-size: 1.25rem; color: var(--dl-texto);">Asistente de gráficos con IA</h3>
                         <span style="
-                            background-color: #864e5a96;
-                            color: #ffffff;
+                            background-color: var(--dl-chip);
+                            color: var(--dl-chip-texto);
                             border-radius: 999px;
                             padding: 0.1rem 0.65rem;
                             font-size: 0.75rem;
                             font-weight: 700;
                         ">GEMINI</span>
                     </div>
-                    <p style="margin: 0 0 0.75rem 0; font-size: 0.88rem; color: #64748B;">
+                    <p style="margin: 0 0 0.75rem 0; font-size: 0.88rem; color: var(--dl-texto-sec);">
                         Describe el gráfico que necesitas en lenguaje natural para generar la visualización y su código equivalente.
                     </p>
                     """,
@@ -1029,8 +1063,8 @@ with st.container(key="lienzo_analisis"):
                                     min-width: 34px;
                                     height: 34px;
                                     border-radius: 50%;
-                                    background-color: #111111;
-                                    color: #ffffff;
+                                    background-color: var(--dl-primario);
+                                    color: var(--dl-sobre-primario);
                                     font-weight: 700;
                                     font-size: 0.78rem;
                                     display: flex;
@@ -1038,12 +1072,12 @@ with st.container(key="lienzo_analisis"):
                                     justify-content: center;
                                 ">IA</div>
                                 <div style="
-                                    background-color: #ffffff;
-                                    border: 1px solid #E2E8F0;
+                                    background-color: var(--dl-superficie);
+                                    border: 1px solid var(--dl-borde);
                                     border-radius: 4px 18px 18px 18px;
                                     padding: 0.8rem 1.05rem;
                                     max-width: 82%;
-                                    color: #111111;
+                                    color: var(--dl-texto);
                                     font-size: 0.92rem;
                                     line-height: 1.45;
                                 ">
@@ -1058,8 +1092,8 @@ with st.container(key="lienzo_analisis"):
                             f"""
                             <div style="display: flex; justify-content: flex-end; margin-bottom: 12px;">
                                 <div style="
-                                    background-color: #ECECEC;
-                                    color: #111111;
+                                    background-color: var(--dl-chip);
+                                    color: var(--dl-chip-texto);
                                     border-radius: 18px 4px 18px 18px;
                                     padding: 0.8rem 1.05rem;
                                     max-width: 78%;
@@ -1129,7 +1163,7 @@ with st.container(key="lienzo_analisis"):
                     st.error(errores_chat[0])
                 else:
                     try:
-                        fig_chat = graficar(df_trabajo, espec_desde_chat)
+                        fig_chat = _graficar_con_modo(df_trabajo, espec_desde_chat, tema_actual)
                         st.pyplot(fig_chat)
                         titulo_chat = espec_desde_chat.get("titulo") or "Gráfico solicitado"
                         figuras_pedidas.append((titulo_chat, fig_chat))
@@ -1150,17 +1184,17 @@ with st.container(key="lienzo_analisis"):
                 st.markdown(
                     """
                     <div style="display: flex; align-items: center; gap: 0.5rem;">
-                        <h3 style="margin: 0; font-size: 1.25rem; color: #111111;">Interpretación ejecutiva</h3>
+                        <h3 style="margin: 0; font-size: 1.25rem; color: var(--dl-texto);">Interpretación ejecutiva</h3>
                         <span style="
-                            background-color: #864e5a96;
-                            color: #ffffff;
+                            background-color: var(--dl-chip);
+                            color: var(--dl-chip-texto);
                             border-radius: 999px;
                             padding: 0.1rem 0.65rem;
                             font-size: 0.75rem;
                             font-weight: 700;
                         ">GEMINI</span>
                     </div>
-                    <p style="margin: 0.2rem 0 0 0; font-size: 0.88rem; color: #64748B;">
+                    <p style="margin: 0.2rem 0 0 0; font-size: 0.88rem; color: var(--dl-texto-sec);">
                         Síntesis narrativa de las métricas, hallazgos principales y recomendaciones listas para el informe final.
                     </p>
                     """,
@@ -1213,13 +1247,13 @@ with st.container(key="lienzo_analisis"):
                 siguiente = interp.get("siguiente_paso", "")
 
                 items_hallazgos = "".join(
-                    f'<li style="margin-bottom: 0.45rem; color: #374151; line-height: 1.55;">'
-                    f'<strong style="color: #111111;">{html.escape(str(h.get("metrica", "Métrica")))}:</strong> {html.escape(str(h.get("texto", "")))}'
+                    f'<li style="margin-bottom: 0.45rem; color: var(--dl-texto-sec); line-height: 1.55;">'
+                    f'<strong style="color: var(--dl-texto);">{html.escape(str(h.get("metrica", "Métrica")))}:</strong> {html.escape(str(h.get("texto", "")))}'
                     f"</li>"
                     for h in hallazgos
                 )
                 seccion_hallazgos = (
-                    '<p style="margin: 1.15rem 0 0.45rem 0; font-size: 0.98rem; font-weight: 700; color: #111111;">'
+                    '<p style="margin: 1.15rem 0 0.45rem 0; font-size: 0.98rem; font-weight: 700; color: var(--dl-texto);">'
                     "1. Hallazgos principales"
                     "</p>"
                     f'<ul style="margin: 0; padding-left: 1.25rem; font-size: 0.93rem;">{items_hallazgos}</ul>'
@@ -1228,17 +1262,17 @@ with st.container(key="lienzo_analisis"):
                 )
 
                 items_adv = "".join(
-                    f'<li style="margin-bottom: 0.4rem; color: #374151; line-height: 1.55;">{html.escape(str(adv))}</li>'
+                    f'<li style="margin-bottom: 0.4rem; color: var(--dl-texto-sec); line-height: 1.55;">{html.escape(str(adv))}</li>'
                     for adv in advertencias
                 )
                 if siguiente:
                     items_adv += (
-                        f'<li style="margin-bottom: 0.2rem; color: #111111; line-height: 1.55;">'
+                        f'<li style="margin-bottom: 0.2rem; color: var(--dl-texto); line-height: 1.55;">'
                         f"<strong>Siguiente paso:</strong> {html.escape(str(siguiente))}</li>"
                     )
 
                 seccion_consideraciones = (
-                    '<p style="margin: 1.15rem 0 0.45rem 0; font-size: 0.98rem; font-weight: 700; color: #111111;">'
+                    '<p style="margin: 1.15rem 0 0.45rem 0; font-size: 0.98rem; font-weight: 700; color: var(--dl-texto);">'
                     "2. Consideraciones y recomendación"
                     "</p>"
                     f'<ul style="margin: 0; padding-left: 1.25rem; font-size: 0.93rem;">{items_adv}</ul>'
@@ -1247,47 +1281,47 @@ with st.container(key="lienzo_analisis"):
                 )
 
                 html_chat_notion = (
-                    '<div style="background-color: #FAFAFA; border: 1px solid #E5E7EB; border-radius: 20px; '
+                    '<div style="background-color: var(--dl-superficie-2); border: 1px solid var(--dl-borde); border-radius: 20px; '
                     'padding: 1.35rem 1.6rem; margin-top: 1.15rem;">'
                     '<div style="display: flex; justify-content: space-between; align-items: center; '
-                    'padding-bottom: 0.85rem; margin-bottom: 1.1rem; border-bottom: 1px solid #ECECEC;">'
-                    '<span style="font-size: 0.84rem; font-weight: 600; color: #111111;">Análisis ejecutivo ▾</span>'
-                    f'<span style="font-size: 0.78rem; color: #64748B;">{nombre_html}</span>'
+                    'padding-bottom: 0.85rem; margin-bottom: 1.1rem; border-bottom: 1px solid var(--dl-borde);">'
+                    '<span style="font-size: 0.84rem; font-weight: 600; color: var(--dl-texto);">Análisis ejecutivo ▾</span>'
+                    f'<span style="font-size: 0.78rem; color: var(--dl-texto-sec);">{nombre_html}</span>'
                     "</div>"
                     '<div style="display: flex; justify-content: flex-end; margin-bottom: 1rem;">'
-                    '<div style="background-color: #ECECEC; color: #111111; border-radius: 18px; '
+                    '<div style="background-color: var(--dl-chip); color: var(--dl-chip-texto); border-radius: 18px; '
                     'padding: 0.6rem 1.05rem; font-size: 0.9rem; font-weight: 500;">'
                     f"Explica los resultados principales de {nombre_html}"
                     "</div>"
                     "</div>"
                     '<div style="display: flex; flex-direction: column; gap: 5px; margin-bottom: 1rem; '
-                    'font-size: 0.82rem; color: #64748B;">'
+                    'font-size: 0.82rem; color: var(--dl-texto-sec);">'
                     f"<div>✦ Analizado sobre <strong>{len(df_trabajo):,} registros</strong> · Perfil <strong>{perfil_elegido}</strong> &rsaquo;</div>"
                     f"<div>⌕ {len(cols_numericas)} variables numéricas y {len(cols_categoricas)} categóricas evaluadas &rsaquo;</div>"
                     "</div>"
-                    f'<p style="margin: 0; font-size: 0.95rem; color: #111111; line-height: 1.65;">{html.escape(str(interp.get("resumen", "")))}</p>'
+                    f'<p style="margin: 0; font-size: 0.95rem; color: var(--dl-texto); line-height: 1.65;">{html.escape(str(interp.get("resumen", "")))}</p>'
                     f"{seccion_hallazgos}"
                     f"{seccion_consideraciones}"
-                    '<div style="margin-top: 1.25rem; padding: 0.65rem 0.95rem; background-color: #ffffff; '
-                    'border: 1px solid #E5E7EB; border-radius: 14px; display: flex; justify-content: space-between; '
-                    'align-items: center; font-size: 0.8rem; color: #64748B;">'
-                    f'<span>@ Contexto activo: <strong style="color: #111111;">{nombre_html}</strong> ({df_trabajo.shape[0]:,} × {df_trabajo.shape[1]})</span>'
+                    '<div style="margin-top: 1.25rem; padding: 0.65rem 0.95rem; background-color: var(--dl-superficie); '
+                    'border: 1px solid var(--dl-borde); border-radius: 14px; display: flex; justify-content: space-between; '
+                    'align-items: center; font-size: 0.8rem; color: var(--dl-texto-sec);">'
+                    f'<span>@ Contexto activo: <strong style="color: var(--dl-texto);">{nombre_html}</strong> ({df_trabajo.shape[0]:,} × {df_trabajo.shape[1]})</span>'
                     '<span>Listo para exportar en HTML</span>'
                     "</div>"
                     "</div>"
                 )
             else:
                 html_chat_notion = (
-                    '<div style="background-color: #FAFAFA; border: 1px solid #E5E7EB; border-radius: 20px; '
+                    '<div style="background-color: var(--dl-superficie-2); border: 1px solid var(--dl-borde); border-radius: 20px; '
                     'padding: 1.35rem 1.6rem; margin-top: 1.15rem;">'
                     '<div style="display: flex; justify-content: space-between; align-items: center; '
-                    'padding-bottom: 0.85rem; margin-bottom: 1rem; border-bottom: 1px solid #ECECEC;">'
-                    '<span style="font-size: 0.84rem; font-weight: 600; color: #111111;">Análisis ejecutivo ▾</span>'
-                    f'<span style="font-size: 0.78rem; color: #64748B;">{nombre_html}</span>'
+                    'padding-bottom: 0.85rem; margin-bottom: 1rem; border-bottom: 1px solid var(--dl-borde);">'
+                    '<span style="font-size: 0.84rem; font-weight: 600; color: var(--dl-texto);">Análisis ejecutivo ▾</span>'
+                    f'<span style="font-size: 0.78rem; color: var(--dl-texto-sec);">{nombre_html}</span>'
                     "</div>"
-                    '<p style="margin: 0; font-size: 0.92rem; color: #64748B; line-height: 1.6;">'
-                    f'Presiona <strong style="color: #111111;">Explicar métricas</strong> para generar la interpretación completa de '
-                    f'<strong style="color: #111111;">{nombre_html}</strong> ({len(df_trabajo):,} registros) con hallazgos numerados y recomendaciones.'
+                    '<p style="margin: 0; font-size: 0.92rem; color: var(--dl-texto-sec); line-height: 1.6;">'
+                    f'Presiona <strong style="color: var(--dl-texto);">Explicar métricas</strong> para generar la interpretación completa de '
+                    f'<strong style="color: var(--dl-texto);">{nombre_html}</strong> ({len(df_trabajo):,} registros) con hallazgos numerados y recomendaciones.'
                     "</p>"
                     "</div>"
                 )
@@ -1306,17 +1340,17 @@ with st.container(key="lienzo_analisis"):
             st.markdown(
                 """
                 <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem;">
-                    <h3 style="margin: 0; font-size: 1.25rem; color: #111111;">Exportar informe</h3>
+                    <h3 style="margin: 0; font-size: 1.25rem; color: var(--dl-texto);">Exportar informe</h3>
                     <span style="
-                        background-color: #864e5a96;
-                        color: #ffffff;
+                        background-color: var(--dl-chip);
+                        color: var(--dl-chip-texto);
                         border-radius: 999px;
                         padding: 0.1rem 0.65rem;
                         font-size: 0.75rem;
                         font-weight: 700;
                     ">HTML</span>
                 </div>
-                <p style="margin: 0 0 1rem 0; font-size: 0.88rem; color: #64748B;">
+                <p style="margin: 0 0 1rem 0; font-size: 0.88rem; color: var(--dl-texto-sec);">
                     Descarga un archivo HTML autocontenido con las métricas, gráficos e interpretación ejecutiva de la sesión.
                 </p>
                 """,
@@ -1352,4 +1386,4 @@ with st.container(key="lienzo_analisis"):
                     file_name="informe_datalizer.html",
                     mime="text/html",
                     use_container_width=True,
-                )
+                )

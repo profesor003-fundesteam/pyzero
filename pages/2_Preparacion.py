@@ -22,6 +22,8 @@ def _ficha_cacheada(df: pd.DataFrame) -> dict:
 @st.cache_data(show_spinner=False)
 def _diagnostico_cacheado(df: pd.DataFrame) -> pd.DataFrame:
     return diagnosticar(df)
+
+
 # ---- SECCIÓN 1: VALIDACIÓN DE LA SESIÓN Y LECTURA DEL DATASET ----
 
 # No carga la vista si el usuario entró directo sin cargar un dataset en Inicio, y los envia a inicio a escoger dataset
@@ -46,33 +48,33 @@ with st.container(key="lienzo_preparacion"):
     st.markdown(
         f"""
         <div style="margin-top: 0.25rem; margin-bottom: 2rem;">
-            <h1 style="margin: 0 0 0.5rem 0; font-size: 2.5rem; font-weight: 600; color: #111111;">
+            <h1 style="margin: 0 0 0.5rem 0; font-size: 2.5rem; font-weight: 600; color: var(--dl-texto);">
                 Preparación de datos
             </h1>
-            <p style="margin: 0 0 0.85rem 0; font-size: 1.15rem; color: #64748B;">
+            <p style="margin: 0 0 0.85rem 0; font-size: 1.15rem; color: var(--dl-texto-sec);">
                 Inspecciona, limpia y filtra tu dataset antes de pasar al análisis.
             </p>
             <div style="
                 display: inline-flex;
                 align-items: center;
                 gap: 10px;
-                background-color: #ffffff;
-                border: 1px solid #E2E8F0;
+                background-color: var(--dl-superficie);
+                border: 1px solid var(--dl-borde);
                 border-radius: 999px;
                 padding: 6px 16px;
                 font-size: 0.9rem;
-                color: #64748B;
+                color: var(--dl-texto-sec);
                 box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
             ">
                 <span style="
-                    background-color: #111111;
-                    color: #ffffff;
+                    background-color: var(--dl-hero);
+                    color: var(--dl-hero-texto);
                     font-weight: 600;
                     padding: 2px 10px;
                     border-radius: 999px;
                     font-size: 0.78rem;
                 ">DATASET ACTIVO</span>
-                <strong style="color: #111111;">{nombre_html}</strong>
+                <strong style="color: var(--dl-texto);">{nombre_html}</strong>
                 <span>•</span>
                 <span>{df_limpio.shape[0]:,} filas × {df_limpio.shape[1]} columnas</span>
             </div>
@@ -89,22 +91,22 @@ with st.container(key="lienzo_preparacion"):
         <style>
         /* Contenedor principal que envuelve toda la vista de Preparación */
         .st-key-lienzo_preparacion {
-            background: linear-gradient(145deg, #f5f5f5 0%, #ffffff 100%) !important;
-            border: 1px solid #DCDFE4 !important;
+            background: linear-gradient(145deg, var(--dl-fondo) 0%, var(--dl-superficie) 100%) !important;
+            border: 1px solid var(--dl-borde) !important;
             border-radius: 28px !important;
             padding: 2rem 2.25rem !important;
             box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05) !important;
         }
 
-        /* Barra de navegación en cápsula gris para las 4 pestañas */
+        /* Barra de navegación en cápsula para las 4 pestañas */
         [data-testid="stTabs"] [role="tablist"] {
             display: flex !important;
             width: 100% !important;
-            background-color: #ECECEC !important;
+            background-color: var(--dl-superficie-2) !important;
             border-radius: 999px !important;
             padding: 6px 20px !important;
             gap: 24px !important;
-            border: none !important;
+            border: 1px solid var(--dl-borde) !important;
             margin-bottom: 1.5rem !important;
             align-items: center !important;
         }
@@ -115,7 +117,7 @@ with st.container(key="lienzo_preparacion"):
         }
 
         [data-testid="stTabs"] [data-baseweb="tab-highlight"] {
-            background-color: #111111 !important;
+            background-color: var(--dl-primario) !important;
             height: 2.5px !important;
             border-radius: 999px !important;
         }
@@ -131,7 +133,7 @@ with st.container(key="lienzo_preparacion"):
 
         [data-testid="stTabs"] button[role="tab"] p,
         [data-testid="stTabs"] div[data-testid="stTab"] p {
-            color: #6B7280 !important;
+            color: var(--dl-texto-sec) !important;
             font-weight: 500 !important;
             font-size: 0.92rem !important;
             margin: 0 !important;
@@ -140,49 +142,49 @@ with st.container(key="lienzo_preparacion"):
 
         [data-testid="stTabs"] button[role="tab"]:hover p,
         [data-testid="stTabs"] div[data-testid="stTab"]:hover p {
-            color: #111111 !important;
+            color: var(--dl-primario) !important;
         }
 
         [data-testid="stTabs"] button[role="tab"][aria-selected="true"] p,
         [data-testid="stTabs"] div[data-testid="stTab"][aria-selected="true"] p {
-            color: #111111 !important;
+            color: var(--dl-texto) !important;
             font-weight: 700 !important;
         }
 
-        /* Tarjetas blancas redondeadas que agrupan cada bloque de contenido */
+        /* Tarjetas redondeadas que agrupan cada bloque de contenido */
         .st-key-caja_vista_previa,
         .st-key-caja_ficha_tecnica,
         .st-key-caja_diagnostico,
         .st-key-caja_nulos_detalle,
         .st-key-caja_filtros,
         .st-key-caja_resultado_descarga {
-            background-color: #ffffff !important;
-            border: none !important;
+            background-color: var(--dl-superficie) !important;
+            border: 1px solid var(--dl-borde) !important;
             border-radius: 24px !important;
             padding: 1.5rem 1.75rem !important;
             margin-bottom: 1.25rem !important;
             box-shadow: 0 4px 16px rgba(0, 0, 0, 0.03) !important;
         }
 
-        /* Diseño global de todas las tablas st.table (encabezado gris redondeado y filas limpias) */
+        /* Diseño global de todas las tablas st.table */
         div[data-testid="stTable"] {
             border: none !important;
             border-radius: 16px !important;
             overflow-x: auto !important;
-            background-color: #ffffff !important;
+            background-color: var(--dl-superficie) !important;
         }
 
         div[data-testid="stTable"] table {
             width: 100% !important;
             border-collapse: separate !important;
             border-spacing: 0 !important;
-            background-color: #ffffff !important;
+            background-color: var(--dl-superficie) !important;
             margin: 0 !important;
         }
 
         div[data-testid="stTable"] thead th {
-            background-color: #ECECEC !important;
-            color: #4B5563 !important;
+            background-color: var(--dl-superficie-2) !important;
+            color: var(--dl-texto-sec) !important;
             font-weight: 600 !important;
             font-size: 0.82rem !important;
             padding: 13px 16px !important;
@@ -202,11 +204,11 @@ with st.container(key="lienzo_preparacion"):
 
         div[data-testid="stTable"] tbody td,
         div[data-testid="stTable"] tbody th {
-            background-color: #ffffff !important;
-            color: #374151 !important;
+            background-color: var(--dl-superficie) !important;
+            color: var(--dl-texto) !important;
             font-size: 0.88rem !important;
             padding: 13px 16px !important;
-            border-bottom: 1px solid #F1F5F9 !important;
+            border-bottom: 1px solid var(--dl-borde) !important;
             border-left: none !important;
             border-right: none !important;
             text-align: left !important;
@@ -219,19 +221,19 @@ with st.container(key="lienzo_preparacion"):
 
         div[data-testid="stTable"] tbody tr:hover td,
         div[data-testid="stTable"] tbody tr:hover th {
-            background-color: #FAFAFA !important;
+            background-color: var(--dl-superficie-2) !important;
         }
 
         /* Control deslizante (slider) con deslizador rectangular */
         div[data-testid="stSlider"] [data-orientation="horizontal"] > div:first-child {
             height: 6px !important;
             border-radius: 999px !important;
-            background-color: #f5f5f5 !important;
+            background-color: var(--dl-superficie-2) !important;
         }
 
         div[data-testid="stSlider"] [data-orientation="horizontal"] > div:nth-child(2) {
-            background-color: #f5f5f5 !important;
-            border: 4px solid #ffffff !important;
+            background-color: var(--dl-primario) !important;
+            border: 4px solid var(--dl-superficie) !important;
             width: 14px !important;
             height: 24px !important;
             border-radius: 6px !important;
@@ -239,18 +241,19 @@ with st.container(key="lienzo_preparacion"):
         }
 
         div[data-testid="stSlider"] [data-testid="stSliderThumbValue"] p {
-            color: #111111 !important;
+            color: var(--dl-texto) !important;
             font-weight: 700 !important;
             font-size: 0.88rem !important;
         }
 
         /* Tarjetas de métricas centradas con número grande en Salud de los datos */
         div[data-testid="stMetric"] {
-            background-color: #f5f5f5 !important;
+            background-color: var(--dl-superficie-2) !important;
+            border: 1px solid var(--dl-borde) !important;
             margin: 0 12px !important;
             border-radius: 16px !important;
             padding: 2.5rem 1.3rem !important;
-            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.08) !important;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.06) !important;
             display: flex !important;
             flex-direction: column !important;
             align-items: center !important;
@@ -264,7 +267,7 @@ with st.container(key="lienzo_preparacion"):
         }
 
         div[data-testid="stMetric"] label p {
-            color: #64748B !important;
+            color: var(--dl-texto-sec) !important;
             font-weight: 600 !important;
             font-size: 1rem !important;
             text-align: center !important;
@@ -272,7 +275,7 @@ with st.container(key="lienzo_preparacion"):
         }
 
         div[data-testid="stMetric"] [data-testid="stMetricValue"] {
-            color: #111111 !important;
+            color: var(--dl-texto) !important;
             font-weight: 800 !important;
             font-size: 3rem !important;
             justify-content: center !important;
@@ -286,11 +289,12 @@ with st.container(key="lienzo_preparacion"):
             width: 100% !important;
         }
 
-        /* Tarjetas de reglas rápidas, botones píldora negros y tarjeta oscura de historial */
+        /* Tarjetas de reglas rápidas, botones píldora primarios y tarjeta hero de historial */
         .st-key-regla_1,
         .st-key-regla_2,
         .st-key-regla_3 {
-            background-color: #ffffff !important;
+            background-color: var(--dl-superficie) !important;
+            border: 1px solid var(--dl-borde) !important;
             border-radius: 18px !important;
             padding: 1rem 1.35rem !important;
             margin-bottom: 0.75rem !important;
@@ -302,8 +306,8 @@ with st.container(key="lienzo_preparacion"):
         .st-key-regla_3 button,
         .st-key-caja_resultado_descarga button,
         .st-key-caja_resultado_descarga a {
-            background-color: #111111 !important;
-            color: #ffffff !important;
+            background-color: var(--dl-primario) !important;
+            color: var(--dl-sobre-primario) !important;
             border: none !important;
             border-radius: 999px !important;
             min-height: 52px !important;
@@ -311,29 +315,42 @@ with st.container(key="lienzo_preparacion"):
             text-decoration: none !important;
         }
 
+        .st-key-regla_1 button p,
+        .st-key-regla_2 button p,
+        .st-key-regla_3 button p,
+        .st-key-caja_resultado_descarga button p,
+        .st-key-caja_resultado_descarga a p {
+            color: var(--dl-sobre-primario) !important;
+        }
+
         .st-key-regla_1 button:hover,
         .st-key-regla_2 button:hover,
         .st-key-regla_3 button:hover,
         .st-key-caja_resultado_descarga button:hover,
         .st-key-caja_resultado_descarga a:hover {
-            background-color: #333333 !important;
-            color: #ffffff !important;
+            opacity: 0.9;
+            color: var(--dl-sobre-primario) !important;
         }
 
         .st-key-caja_historial_dark {
-            background-color: #111111 !important;
+            background-color: var(--dl-hero) !important;
+            border: 1px solid var(--dl-borde) !important;
             border-radius: 24px !important;
             padding: 1.75rem !important;
-            color: #ffffff !important;
+            color: var(--dl-hero-texto) !important;
         }
 
         .st-key-caja_historial_dark button {
-            background-color: #e3b09a !important;
-            color: #111111 !important;
+            background-color: var(--dl-primario) !important;
+            color: var(--dl-sobre-primario) !important;
             border: none !important;
             border-radius: 999px !important;
             min-height: 52px !important;
             font-weight: 700 !important;
+        }
+
+        .st-key-caja_historial_dark button p {
+            color: var(--dl-sobre-primario) !important;
         }
         </style>
         """,
@@ -359,10 +376,10 @@ with st.container(key="lienzo_preparacion"):
             st.markdown(
                 f"""
                 <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem;">
-                    <h3 style="margin: 0; font-size: 1.25rem; color: #111111;">Vista previa del dataset</h3>
+                    <h3 style="margin: 0; font-size: 1.25rem; color: var(--dl-texto);">Vista previa del dataset</h3>
                     <span style="
-                        background-color: #864e5a96;
-                        color: #ffffff;
+                        background-color: var(--dl-chip);
+                        color: var(--dl-chip-texto);
                         border-radius: 999px;
                         padding: 0.1rem 0.65rem;
                         font-size: 0.75rem;
@@ -374,16 +391,17 @@ with st.container(key="lienzo_preparacion"):
             )
 
             n_filas = st.slider("Filas a mostrar", min_value=5, max_value=50, value=10, step=5)
-            st.table(df_limpio.head(n_filas))
+            with st.container(height=360, border=False):
+                st.table(df_limpio.head(n_filas))
 
         with st.container(key="caja_ficha_tecnica"):
             st.markdown(
                 f"""
                 <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem;">
-                    <h3 style="margin: 0; font-size: 1.25rem; color: #111111;">Ficha técnica de columnas</h3>
+                    <h3 style="margin: 0; font-size: 1.25rem; color: var(--dl-texto);">Ficha técnica de columnas</h3>
                     <span style="
-                        background-color: #864e5a96;
-                        color: #ffffff;
+                        background-color: var(--dl-chip);
+                        color: var(--dl-chip-texto);
                         border-radius: 999px;
                         padding: 0.1rem 0.65rem;
                         font-size: 0.75rem;
@@ -418,10 +436,10 @@ with st.container(key="lienzo_preparacion"):
             st.markdown(
                 """
                 <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem;">
-                    <h3 style="margin: 0; font-size: 1.25rem; color: #111111;">Diagnóstico general</h3>
+                    <h3 style="margin: 0; font-size: 1.25rem; color: var(--dl-texto);">Diagnóstico general</h3>
                     <span style="
-                        background-color: #864e5a96;
-                        color: #ffffff;
+                        background-color: var(--dl-chip);
+                        color: var(--dl-chip-texto);
                         border-radius: 999px;
                         padding: 0.1rem 0.65rem;
                         font-size: 0.75rem;
@@ -453,10 +471,10 @@ with st.container(key="lienzo_preparacion"):
             st.markdown(
                 """
                 <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem;">
-                    <h3 style="margin: 0; font-size: 1.25rem; color: #111111;">Detalle de incidencias detectadas</h3>
+                    <h3 style="margin: 0; font-size: 1.25rem; color: var(--dl-texto);">Detalle de incidencias detectadas</h3>
                     <span style="
-                        background-color: #111111;
-                        color: #ffffff;
+                        background-color: var(--dl-hero);
+                        color: var(--dl-hero-texto);
                         border-radius: 999px;
                         padding: 0.1rem 0.65rem;
                         font-size: 0.75rem;
@@ -478,15 +496,23 @@ with st.container(key="lienzo_preparacion"):
                 )
                 st.table(resumen_incidencias.set_index("Columna"))
 
-                with st.expander("Ver detalle fila por fila (primeras 50 incidencias)"):
-                    detalle_mostrar = df_problemas.head(50).rename(
-                        columns={
-                            "fila": "Fila",
-                            "columna": "Columna",
-                            "problema": "Problema",
-                            "valor": "Valor detectado",
-                        }
-                    )
+                st.markdown(
+                    """
+                    <h4 style="margin: 1.25rem 0 0.5rem 0; font-size: 1.05rem; font-weight: 700; color: var(--dl-texto);">
+                        Detalle fila por fila (primeras 50 incidencias)
+                    </h4>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                detalle_mostrar = df_problemas.head(50).rename(
+                    columns={
+                        "fila": "Fila",
+                        "columna": "Columna",
+                        "problema": "Problema",
+                        "valor": "Valor detectado",
+                    }
+                )
+                with st.container(height=360, border=False):
                     st.table(detalle_mostrar.set_index("Fila"))
 
 
@@ -498,8 +524,8 @@ with st.container(key="lienzo_preparacion"):
             st.markdown(
                 """
                 <div style="margin-bottom: 0.85rem;">
-                    <h3 style="margin: 0; font-size: 1.3rem; font-weight: 700; color: #111111;">Reglas de limpieza</h3>
-                    <p style="margin: 0.2rem 0 0 0; font-size: 0.88rem; color: #64748B;">
+                    <h3 style="margin: 0; font-size: 1.3rem; font-weight: 700; color: var(--dl-texto);">Reglas de limpieza</h3>
+                    <p style="margin: 0.2rem 0 0 0; font-size: 0.88rem; color: var(--dl-texto-sec);">
                         Aplica solo las reglas que tu dataset necesita; únicamente los cambios reales se registran en el historial.
                     </p>
                 </div>
@@ -517,8 +543,8 @@ with st.container(key="lienzo_preparacion"):
                 with c_txt:
                     st.markdown(
                         """
-                        <p style="margin: 0; font-weight: 700; font-size: 1rem; color: #111111;">Limpieza estándar automática</p>
-                        <p style="margin: 0.15rem 0 0 0; font-size: 0.82rem; color: #52525B;">Elimina filas/columnas vacías, recorta espacios, unifica mayúsculas, convierte números/fechas y quita duplicados.</p>
+                        <p style="margin: 0; font-weight: 700; font-size: 1rem; color: var(--dl-texto);">Limpieza estándar automática</p>
+                        <p style="margin: 0.15rem 0 0 0; font-size: 0.82rem; color: var(--dl-texto-sec);">Elimina filas/columnas vacías, recorta espacios, unifica mayúsculas, convierte números/fechas y quita duplicados.</p>
                         """,
                         unsafe_allow_html=True,
                     )
@@ -544,8 +570,8 @@ with st.container(key="lienzo_preparacion"):
                 with c_txt:
                     st.markdown(
                         """
-                        <p style="margin: 0; font-weight: 700; font-size: 1rem; color: #111111;">Rellenar nulos numéricos</p>
-                        <p style="margin: 0.15rem 0 0 0; font-size: 0.82rem; color: #52525B;">Completa celdas vacías en columnas numéricas usando la mediana.</p>
+                        <p style="margin: 0; font-weight: 700; font-size: 1rem; color: var(--dl-texto);">Rellenar nulos numéricos</p>
+                        <p style="margin: 0.15rem 0 0 0; font-size: 0.82rem; color: var(--dl-texto-sec);">Completa celdas vacías en columnas numéricas usando la mediana.</p>
                         """,
                         unsafe_allow_html=True,
                     )
@@ -586,8 +612,8 @@ with st.container(key="lienzo_preparacion"):
                 with c_txt:
                     st.markdown(
                         """
-                        <p style="margin: 0; font-weight: 700; font-size: 1rem; color: #111111;">Eliminar filas con vacíos</p>
-                        <p style="margin: 0.15rem 0 0 0; font-size: 0.82rem; color: #52525B;">Descarta únicamente las filas que aún tienen algún dato faltante.</p>
+                        <p style="margin: 0; font-weight: 700; font-size: 1rem; color: var(--dl-texto);">Eliminar filas con vacíos</p>
+                        <p style="margin: 0.15rem 0 0 0; font-size: 0.82rem; color: var(--dl-texto-sec);">Descarta únicamente las filas que aún tienen algún dato faltante.</p>
                         """,
                         unsafe_allow_html=True,
                     )
@@ -613,6 +639,7 @@ with st.container(key="lienzo_preparacion"):
                                 "No se realizaron cambios: no quedan filas con valores vacíos."
                             )
                         st.rerun()
+
         # Columna derecha: Historial de transformaciones aplicadas y botón de restauración
         with col_der:
             with st.container(key="caja_historial_dark"):
@@ -621,19 +648,19 @@ with st.container(key="lienzo_preparacion"):
                 st.markdown(
                     f"""
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem;">
-                        <h3 style="margin: 0; font-size: 1.3rem; font-weight: 700; color: #ffffff;">
-                            Historial <span style="background-color: #ffffff; color: #111111; border-radius: 8px; padding: 1px 8px; font-size: 1.05rem;">activo</span>
+                        <h3 style="margin: 0; font-size: 1.3rem; font-weight: 700; color: var(--dl-hero-texto);">
+                            Historial <span style="background-color: var(--dl-superficie); color: var(--dl-texto); border-radius: 8px; padding: 1px 8px; font-size: 1.05rem;">activo</span>
                         </h3>
                         <span style="
-                            background-color: #a8848cff;
-                            color: #ffffff;
+                            background-color: var(--dl-chip);
+                            color: var(--dl-chip-texto);
                             border-radius: 999px;
                             padding: 0.15rem 0.65rem;
                             font-size: 0.75rem;
                             font-weight: 700;
                         ">{len(acciones)} PASOS</span>
                     </div>
-                    <p style="margin: 0 0 1rem 0; font-size: 0.84rem; color: #A1A1AA;">
+                    <p style="margin: 0 0 1rem 0; font-size: 0.84rem; color: var(--dl-hero-texto-sec);">
                         Registro auditado de cambios aplicados sobre el dataset original.
                     </p>
                     """,
@@ -644,11 +671,11 @@ with st.container(key="lienzo_preparacion"):
                     st.markdown(
                         """
                         <div style="
-                            background-color: #1f1f22;
-                            border: 1px dashed #3f3f46;
+                            background-color: rgba(255, 255, 255, 0.05);
+                            border: 1px dashed var(--dl-borde-2);
                             border-radius: 14px;
                             padding: 1rem;
-                            color: #A1A1AA;
+                            color: var(--dl-hero-texto-sec);
                             font-size: 0.86rem;
                             text-align: center;
                             margin-bottom: 1rem;
@@ -664,11 +691,11 @@ with st.container(key="lienzo_preparacion"):
                         st.markdown(
                             f"""
                             <div style="
-                                background-color: #ffffff;
+                                background-color: var(--dl-superficie);
                                 border-radius: 14px;
                                 padding: 0.75rem 1rem;
                                 margin-bottom: 0.55rem;
-                                color: #111111;
+                                color: var(--dl-texto);
                                 font-size: 0.86rem;
                                 font-weight: 600;
                                 display: flex;
@@ -676,8 +703,8 @@ with st.container(key="lienzo_preparacion"):
                                 gap: 0.6rem;
                             ">
                                 <span style="
-                                    background-color: #111111;
-                                    color: #ffffff;
+                                    background-color: var(--dl-primario);
+                                    color: var(--dl-sobre-primario);
                                     border-radius: 8px;
                                     padding: 2px 8px;
                                     font-size: 0.75rem;
@@ -706,10 +733,10 @@ with st.container(key="lienzo_preparacion"):
             st.markdown(
                 """
                 <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.35rem;">
-                    <h3 style="margin: 0; font-size: 1.25rem; color: #111111;">Filtrar dataset de trabajo</h3>
+                    <h3 style="margin: 0; font-size: 1.25rem; color: var(--dl-texto);">Filtrar dataset de trabajo</h3>
                     <span style="
-                        background-color: #864e5a96;
-                        color: #ffffff;
+                        background-color: var(--dl-chip);
+                        color: var(--dl-chip-texto);
                         border-radius: 999px;
                         padding: 0.1rem 0.65rem;
                         font-size: 0.75rem;
@@ -731,10 +758,6 @@ with st.container(key="lienzo_preparacion"):
             )
             columnas_disponibles = ["(Sin filtro)"] + columnas_filtrables
 
-            # Los filtros se guardan en session_state («filtro_columna» y «filtros») para que
-            # sigan activos al volver de Análisis. Streamlit borra el estado de los widgets
-            # de una página que no se está mostrando, así que aquí se vuelven a sembrar
-            # desde lo guardado, ajustados a las opciones actuales del dataset.
             filtros_guardados = st.session_state.get("filtros") or {}
             columna_guardada = st.session_state.get("filtro_columna")
             if columna_guardada not in columnas_disponibles:
@@ -796,7 +819,7 @@ with st.container(key="lienzo_preparacion"):
                             clave_w = f"w_fechas_{col_elegida}"
                             previo = st.session_state.get(clave_w) or filtros_guardados.get("fechas", {}).get(col_elegida)
                             if isinstance(previo, (tuple, list)) and len(previo) == 1:
-                                pass  # el usuario está eligiendo la fecha final: no se toca
+                                pass
                             else:
                                 if isinstance(previo, (tuple, list)) and len(previo) == 2:
                                     previo = (max(f_min, previo[0]), min(f_max, previo[1]))
@@ -838,10 +861,10 @@ with st.container(key="lienzo_preparacion"):
                 st.markdown(
                     f"""
                     <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-                        <h3 style="margin: 0; font-size: 1.25rem; color: #111111;">Resultado listo para exportar</h3>
+                        <h3 style="margin: 0; font-size: 1.25rem; color: var(--dl-texto);">Resultado listo para exportar</h3>
                         <span style="
-                            background-color: #111111;
-                            color: #ffffff;
+                            background-color: var(--dl-hero);
+                            color: var(--dl-hero-texto);
                             border-radius: 999px;
                             padding: 0.15rem 0.75rem;
                             font-size: 0.78rem;
@@ -872,9 +895,10 @@ with st.container(key="lienzo_preparacion"):
                 )
 
             st.markdown("<div style='margin-top: 0.75rem;'></div>", unsafe_allow_html=True)
-            st.table(df_filtrado.head(20))
+            with st.container(height=360, border=False):
+                st.table(df_filtrado.head(20))
 
             st.divider()
 
             if st.button("Continuar a Análisis →", type="primary", use_container_width=True):
-                st.switch_page("pages/3_Analisis.py")
+                st.switch_page("pages/3_Analisis.py")
