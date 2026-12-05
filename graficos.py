@@ -4,6 +4,7 @@ import io
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from matplotlib.colors import LinearSegmentedColormap
 import pandas as pd
 import numpy as np
 from matplotlib.axes import Axes
@@ -14,35 +15,62 @@ from datos import detectar_tipos
 
 # 1. Funciones de estilo de los gráficos
 
-_COLORES = {
-    "azul": "#2563EB",
-    "azul_claro": "#93C5FD",
-    "verde": "#10B981",
-    "naranja": "#F59E0B",
-    "rojo": "#EF4444",
-    "gris": "#64748B",
+_COLORES_CLARO = {
+    "principal": "#5145CE",
+    "relleno": "#E8E7FB",
+    "secundaria": "#0E8C8A",
+    "referencia": "#E0603F",
     "fondo": "#FFFFFF",
+    "titulo": "#1F2350",
+    "ejes": "#58607A",
+    "rejilla": "#E3E8F0",
+    "divergente": ("#0E8C8A", "#F6F8FB", "#5145CE"),
 }
+
+_COLORES_OSCURO = {
+    "principal": "#8F87F0",
+    "relleno": "#2A2850",
+    "secundaria": "#2DD4BF",
+    "referencia": "#FB923C",
+    "fondo": "#182036",
+    "titulo": "#EAF0FA",
+    "ejes": "#9EA9BF",
+    "rejilla": "#26304A",
+    "divergente": ("#2DD4BF", "#182036", "#8F87F0"),
+}
+
+_PALETAS = {"claro": _COLORES_CLARO, "oscuro": _COLORES_OSCURO}
+
 _DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
 _TIPOS_GRAFICO = {"barras", "linea", "histograma", "dispersion", "boxplot"}
 _TRANSFORMACIONES = {"ninguna", "dia_semana", "mes", "anio"}
 _AGREGACIONES = {"suma", "promedio", "conteo", "mediana", "ninguna"}
 
-def _preparar_figura(titulo: str) -> tuple[Figure, Axes]:
+def _preparar_figura(titulo: str, modo: str = "claro") -> tuple[Figure, Axes]:
     # TODO Rol 3: docstring
-    fig = Figure(figsize=(8, 4.5), constrained_layout=True, facecolor=_COLORES["fondo"])
+    colores = _colores_para_modo(modo)
+    fig = Figure(figsize=(8, 4.5), constrained_layout=True, facecolor=colores["fondo"])
     ax = fig.subplots()
+    ax.set_facecolor(colores["fondo"])
     # Aplicamos aquí el formato común para que todos los gráficos se vean parte
     # de la misma aplicación y las funciones individuales sean más sencillas.
-    ax.set_title(str(titulo), fontsize=14, fontweight="bold", loc="left", pad=14)
-    ax.tick_params(axis="both", labelsize=9, colors="#334155")
-    ax.grid(axis="y", alpha=0.22, linestyle="--")
+    ax.set_title(str(titulo), fontsize=14, fontweight="bold", loc="left", pad=14, color=colores["titulo"])
+    ax.xaxis.label.set_color(colores["titulo"])
+    ax.yaxis.label.set_color(colores["titulo"])
+    ax.tick_params(axis="both", labelsize=9, colors=colores["ejes"])
+    ax.grid(axis="y", color=colores["rejilla"], alpha=0.9, linestyle="--")
     ax.set_axisbelow(True)
     for borde in ("top", "right"):
         ax.spines[borde].set_visible(False)
     for borde in ("left", "bottom"):
-        ax.spines[borde].set_color("#CBD5E1")
+        ax.spines[borde].set_color(colores["ejes"])
     return fig, ax
+
+def _colores_para_modo(modo: str) -> dict[str, Any]:
+    """Devuelve los colores del tema solicitado o informa si no existe."""
+    if not isinstance(modo, str) or modo not in _PALETAS:
+        raise ValueError("El modo debe ser 'claro' u 'oscuro'.")
+    return _PALETAS[modo]
 
 def _texto_eje_x(columna: str, transformacion: str) -> str:
     # Aclara en la etiqueta del eje si las fechas se agruparon por día, mes o año.
@@ -151,8 +179,9 @@ def _agrupar_para_grafico(df: pd.DataFrame, espec: dict) -> pd.DataFrame:
         top=15,
     )
 
-def graficar(df: pd.DataFrame, espec: dict) -> Figure:
+def graficar(df: pd.DataFrame, espec: dict, modo: str = "claro") -> Figure:
     # TODO Rol 3: docstring
+    colores = _colores_para_modo(modo)
     if not isinstance(df, pd.DataFrame):
         raise ValueError("Los gráficos requieren un DataFrame.")
     _validar_o_lanzar(df, espec)
@@ -162,7 +191,7 @@ def graficar(df: pd.DataFrame, espec: dict) -> Figure:
     transformacion = espec.get("transformacion", "ninguna") or "ninguna"
     agregacion = espec.get("agregacion", "conteo") or "conteo"
     titulo = espec.get("titulo") or f"{tipo.capitalize()} de {x}"
-    fig, ax = _preparar_figura(titulo)
+    fig, ax = _preparar_figura(titulo, modo)
 
     if tipo in {"barras", "linea"}:
         # Para barras y líneas, primero resumimos los datos por grupo (por ejemplo,
@@ -175,7 +204,14 @@ def graficar(df: pd.DataFrame, espec: dict) -> Figure:
         valores = pd.to_numeric(tabla["valor"], errors="coerce").fillna(0).to_numpy()
         if tipo == "barras":
             # Una barra representa el valor agregado de cada categoría o período.
-            ax.bar(grupos, valores, color=_COLORES["azul"], width=0.72)
+            ax.bar(
+                grupos, 
+                   valores, 
+                color=colores["principal"], 
+                edgecolor=colores["fondo"],
+                   linewidth=0.8,
+                   width=0.72,
+            )
             ax.set_ylabel(
                 "Cantidad" if y is None or agregacion == "conteo"
                 else f"{y} ({agregacion})"
@@ -186,7 +222,7 @@ def graficar(df: pd.DataFrame, espec: dict) -> Figure:
                     etiqueta.set_ha("right")
         else:
             # La línea conecta los valores para que se aprecien cambios en el tiempo.
-            ax.plot(grupos, valores, color=_COLORES["azul"], linewidth=2.2, marker="o", markersize=4)
+            ax.plot(grupos, valores, color=colores["principal"], linewidth=2.2, marker="o", markersize=4)
             ax.set_ylabel(f"{y} ({agregacion})")
             if len(grupos) > 10:
                 ax.tick_params(axis="x", labelrotation=35)
@@ -201,7 +237,7 @@ def graficar(df: pd.DataFrame, espec: dict) -> Figure:
         valores = pd.to_numeric(df[x], errors="coerce").dropna().to_numpy()
         if not len(valores):
             raise ValueError(f"La columna {x!r} no contiene valores numéricos para graficar.")
-        ax.hist(valores, bins=20, color=_COLORES["azul"], edgecolor="white", alpha=0.9)
+        ax.hist(valores, bins=20, color=colores["principal"], edgecolor="white", alpha=0.92)
         ax.set_xlabel(x)
         ax.set_ylabel("Frecuencia")
     elif tipo == "dispersion":
@@ -212,7 +248,10 @@ def graficar(df: pd.DataFrame, espec: dict) -> Figure:
             puntos = puntos.sample(n=2000, random_state=42)
         if puntos.empty:
             raise ValueError("No hay pares numéricos completos para el gráfico de dispersión.")
-        ax.scatter(puntos[x], puntos[y], s=24, alpha=0.65, color=_COLORES["azul"], edgecolors="none")
+        ax.scatter(
+            puntos[x], puntos[y], s=28, alpha=0.72, color=colores["principal"], 
+            edgecolors="white", linewidth=0.35
+        ) 
         ax.set_xlabel(x)
         ax.set_ylabel(y)
     else:  # boxplot
@@ -227,10 +266,15 @@ def graficar(df: pd.DataFrame, espec: dict) -> Figure:
         grupos = [trabajo.loc[trabajo[x] == categoria, y].to_numpy() for categoria in categorias]
         if not grupos:
             raise ValueError("No hay datos completos para construir el boxplot.")
-        ax.boxplot(grupos, tick_labels=[str(c) for c in categorias], patch_artist=True,
-                   boxprops={"facecolor": _COLORES["azul_claro"], "color": _COLORES["azul"]},
-                   medianprops={"color": _COLORES["rojo"], "linewidth": 1.5},
-                   whiskerprops={"color": _COLORES["gris"]}, capprops={"color": _COLORES["gris"]})
+        cajas= ax.boxplot(
+            grupos, 
+            tick_labels=[str(c) for c in categorias], 
+            patch_artist=True,
+            boxprops={"facecolor": colores["relleno"], "color": colores["principal"]},
+            medianprops={"color": colores["referencia"], "linewidth": 1.5},
+            whiskerprops={"color": colores["ejes"]},
+            capprops={"color": colores["ejes"]},
+        )
         ax.set_xlabel(x)
         ax.set_ylabel(y)
         ax.tick_params(axis="x", labelrotation=25)
@@ -239,10 +283,11 @@ def graficar(df: pd.DataFrame, espec: dict) -> Figure:
     return fig
 
 
-def graficos_especiales(perfil: str, metricas: dict) -> list[Figure]:
+def graficos_especiales(perfil: str, metricas: dict, modo: str = "claro") -> list[Figure]:
     # TODO Rol 3: docstring
     # Estos gráficos reciben resultados ya calculados por analisis.py. Aquí solo
     # se convierten en visualizaciones; no se vuelven a calcular las métricas.
+    colores = _colores_para_modo(modo)
     metricas = metricas or {}
     figuras: list[Figure] = []
     if perfil == "generico":
@@ -250,13 +295,20 @@ def graficos_especiales(perfil: str, metricas: dict) -> list[Figure]:
         # relación positiva/negativa y valores cercanos a 0, relación lineal débil.
         corr = metricas.get("correlaciones")
         if isinstance(corr, pd.DataFrame) and not corr.empty:
-            fig, ax = _preparar_figura("Mapa de calor de correlaciones")
+            fig, ax = _preparar_figura("Mapa de calor de correlaciones", modo)
             matriz = corr.apply(pd.to_numeric, errors="coerce")
-            imagen = ax.imshow(matriz.to_numpy(), cmap="RdBu_r", vmin=-1, vmax=1, aspect="auto")
+            mapa_correlacion = LinearSegmentedColormap.from_list(
+                "datalizer_correlacion",
+                colores["divergente"],
+            )
+            imagen = ax.imshow(matriz.to_numpy(), cmap=mapa_correlacion, vmin=-1, vmax=1, aspect="auto")
             ax.set_xticks(range(len(matriz.columns)), labels=matriz.columns, rotation=35, ha="right")
             ax.set_yticks(range(len(matriz.index)), labels=matriz.index)
             ax.grid(False)
-            fig.colorbar(imagen, ax=ax, label="Correlación")
+            barra_color = fig.colorbar(imagen, ax=ax, label="Correlación")
+            barra_color.set_label("Correlación", color=colores["ejes"])
+            barra_color.ax.tick_params(colors=colores["ejes"])
+            barra_color.outline.set_edgecolor(colores["ejes"])
             figuras.append(fig)
     elif perfil == "comercial":
         # Pareto ordena categorías por valor y dibuja el porcentaje acumulado para
@@ -273,16 +325,23 @@ def graficos_especiales(perfil: str, metricas: dict) -> list[Figure]:
                 etiquetas = tabla[grupo_col].astype(str).tolist()
                 valores = pd.to_numeric(tabla[valor_col], errors="coerce").fillna(0).to_numpy()
                 acumulado = pd.to_numeric(tabla[pct_col], errors="coerce").fillna(0).to_numpy()
-                ax.bar(etiquetas, valores, color=_COLORES["azul"], alpha=0.9)
+                ax.bar(
+                    etiquetas, valores, 
+                    color=colores["principal"],
+                    alpha=0.92, edgecolor=colores["fondo"], linewidth=0.6,
+                )
                 ax.set_ylabel("Valor")
                 ax.set_xlabel("Categoría")
                 ax.tick_params(axis="x", labelrotation=30)
                 for etiqueta in ax.get_xticklabels():
                     etiqueta.set_ha("right")
                 ax2 = ax.twinx()
-                ax2.plot(etiquetas, acumulado, color=_COLORES["naranja"], marker="o", linewidth=2)
-                ax2.axhline(80, color=_COLORES["rojo"], linestyle="--", linewidth=1)
-                ax2.set_ylabel("Porcentaje acumulado")
+                ax2.plot(etiquetas, acumulado, color=colores["secundaria"], marker="o", linewidth=2.2)
+                ax2.axhline(80, color=colores["referencia"], linestyle="--", linewidth=1.4)
+                ax2.set_ylabel("Porcentaje acumulado",color=colores["titulo"])
+                ax2.tick_params(axis="y", colors=colores["ejes"])
+                for borde in ax2.spines.values():
+                    borde.set_color(colores["ejes"])
                 ax2.set_ylim(0, 105)
                 ax2.grid(False)
                 figuras.append(fig)
@@ -296,14 +355,16 @@ def graficos_especiales(perfil: str, metricas: dict) -> list[Figure]:
             tabla["valor"] = pd.to_numeric(tabla["valor"], errors="coerce")
             tabla = tabla.dropna(subset=["fecha", "valor"]).sort_values("fecha")
             if not tabla.empty:
-                fig, ax = _preparar_figura("Serie temporal y media móvil")
-                ax.plot(tabla["fecha"], tabla["valor"], color=_COLORES["azul"], label="Valor", linewidth=1.8)
+                fig, ax = _preparar_figura("Serie temporal y media móvil", modo)
+                ax.plot(tabla["fecha"], tabla["valor"], color=colores["principal"], label="Valor", linewidth=1.6)
                 if "media_movil" in tabla:
                     media = pd.to_numeric(tabla["media_movil"], errors="coerce")
-                    ax.plot(tabla["fecha"], media, color=_COLORES["naranja"], label="Media móvil", linewidth=2)
+                    ax.plot(tabla["fecha"], media, color=colores["secundaria"], label="Media móvil", linewidth=2.6)
                 ax.set_xlabel("Fecha")
                 ax.set_ylabel("Valor")
-                ax.legend(frameon=False)
+                leyenda = ax.legend(frameon=False)
+                for texto in leyenda.get_texts():
+                    texto.set_color(colores["ejes"])
                 fig.autofmt_xdate()
                 figuras.append(fig)
     return figuras
@@ -640,183 +701,198 @@ def generar_informe(
             )
     # Estilos del informe: legible en pantalla y con reglas básicas para imprimirlo.
     css = """
-    :root { 
-        color-scheme: light; 
+
+    :root {
+        color-scheme: light;
+        --ink: #252b3d;
+        --muted: #697386;
+        --indigo: #1F2350;
+        --primary: #5145CE;
+        --teal: #0E8C8A;
+        --line: #e1e5ee;
+        --soft: #f6f7fb;
+        --paper: #ffffff;
     }
 
-    body { 
-        font-family: Arial, sans-serif; 
-        color: #172033; 
-        margin: 0 auto; 
-        max-width: 1050px; 
-        padding: 32px 24px; 
-        line-height: 1.5; 
+    * { box-sizing: border-box; }
+    body {
+        margin: 0;
+        padding: 34px 18px;
+        background: #f0f2f7;
+        color: var(--ink);
+        font-family: Arial, Helvetica, sans-serif;
+        line-height: 1.55;
     }
-
-    h1, h2, h3 { 
-        color: #12305a; 
+    .report-shell {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 30px;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        box-shadow: 0 14px 38px rgba(31, 35, 80, .08);
     }
-
-    header { 
-        border-bottom: 3px solid #2563eb; 
-        margin-bottom: 24px; 
-        padding-bottom: 14px; 
+    .report-header {
+        margin: -30px -30px 28px;
+        padding: 30px 34px;
+        color: #fff;
+        background: linear-gradient(125deg, #1F2350 0%, #5145CE 100%);
+        border-radius: 18px 18px 0 0;
     }
-
-    .muted { 
-        color: #64748b; 
+    .eyebrow {
+        margin: 0 0 8px;
+        color: #dedcff;
+        font-size: .76rem;
+        font-weight: 700;
+        letter-spacing: .12em;
+        text-transform: uppercase;
     }
+    .report-header h1 {
+        margin: 0 0 4px;
+        color: #fff;
+        font-size: clamp(1.7rem, 3vw, 2.2rem);
+        line-height: 1.2;
+    }
+    .dataset-name { margin: 0 0 17px; color: #f0efff; font-size: 1rem; }
+    .metadata { display: flex; flex-wrap: wrap; gap: 8px; }
+    .metadata span {
+        padding: 5px 11px;
+        border: 1px solid rgba(255,255,255,.35);
+        border-radius: 999px;
+        color: #fff;
+        font-size: .82rem;
+    }
+    .report-section {
+        margin: 24px 0;
+        padding: 0 0 22px;
+        border-bottom: 1px solid var(--line);
+    }
+    .section-title {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        margin: 0 0 15px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--line);
+    }
+    .section-number {
+        color: var(--primary);
+        font-size: .78rem;
+        font-weight: 700;
+        letter-spacing: .08em;
+    }
+    .section-title h2 { margin: 0; color: var(--indigo); font-size: 1.2rem; }
+    h3 { color: var(--indigo); font-size: 1rem; }
+    .muted { color: var(--muted); }
 
-    .tarjetas { 
-        display: grid; 
+    .tarjetas {
+        display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 14px; 
-        margin: 16px 0 22px;
+        gap: 13px;
+        margin: 14px 0;
     }
-
     .kpi-card {
-        background: #ffffff;
-        border: 1px solid #dbe3ee;
-        border-radius: 12px;
-        padding: 16px 18px;
+        min-width: 0;
+        padding: 15px 17px;
+        background: #fbfbfe;
+        border: 1px solid var(--line);
+        border-top: 3px solid var(--primary);
+        border-radius: 11px;
     }
-
-    .kpi-label {
-        display: block;
-        color: #64748b;
-        font-size: 0.8rem;
-        margin-bottom: 5px;
-    }
-
-    .kpi-card strong {
-        color: #12305a;
-        font-size: 1.7rem;
-    }
-
+    .kpi-label { display: block; margin-bottom: 4px; color: var(--muted); font-size: .8rem; }
+    .kpi-card strong { color: var(--indigo); font-size: 1.5rem; overflow-wrap: anywhere; }
     .resumen-calidad {
-        background: #eff6ff;
-        border-left: 4px solid #2563eb;
-        border-radius: 6px;
-        margin: 16px 0;
+        margin: 14px 0;
         padding: 11px 14px;
+        background: #edf7f6;
+        border-left: 4px solid var(--teal);
+        border-radius: 7px;
+        color: #246765;
+        font-size: .9rem;
     }
-
-    .tabla-wrap {
-        border: 1px solid #dbe3ee;
-        border-radius: 10px;
-        overflow-x: auto;
-    }
-
-    .ficha-tabla {
-        border-collapse: collapse;
-        width: 100%;
-        font-size: 0.9rem;
-    }
-
+    .tabla-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 11px; }
+    .ficha-tabla, .tabla { width: 100%; border-collapse: collapse; font-size: .86rem; }
     .ficha-tabla th {
-        background: #12305a;
-        color: #ffffff;
-        padding: 11px 13px;
+        padding: 10px 12px;
+        background: #f0efff;
+        color: var(--indigo);
         text-align: left;
     }
-
-    .ficha-tabla td {
-        border-bottom: 1px solid #e2e8f0;
-        padding: 10px 13px;
+    .ficha-tabla td, .tabla th, .tabla td {
+        padding: 9px 12px;
+        border-bottom: 1px solid #e9ebf2;
+        text-align: left;
     }
-
-    .ficha-tabla tbody tr:nth-child(even) {
-        background: #f8fafc;
-    }
-
+    .ficha-tabla tbody tr:nth-child(even), .tabla tbody tr:nth-child(even) { background: #fafbfc; }
+    .ficha-tabla tbody tr:last-child td, .tabla tbody tr:last-child td { border-bottom: 0; }
     .tipo-badge {
-        background: #eaf1ff;
-        border-radius: 999px;
-        color: #12305a;
-        padding: 3px 8px;
-    }
-
-    .nulos-cero {
-        color: #64748b;
-    }
-
-    .nulos-alerta {
-        color: #b45309;
-        font-weight: bold;
-    }
-
-    .barra-completitud {
-        background: #e2e8f0;
-        border-radius: 999px;
         display: inline-block;
+        padding: 3px 8px;
+        border-radius: 999px;
+        background: #f0efff;
+        color: var(--indigo);
+        font-size: .78rem;
+    }
+    .nulos-cero { color: var(--muted); }
+    .nulos-alerta { color: #a45135; font-weight: 700; }
+    .barra-completitud {
+        display: inline-block;
+        width: 65px;
         height: 7px;
         margin-right: 7px;
         overflow: hidden;
         vertical-align: middle;
-        width: 65px;
+        background: #e5e8ef;
+        border-radius: 999px;
     }
-
-    .barra-completitud span {
-        background: #10b981;
-        display: block;
-        height: 100%;
+    .barra-completitud span { display: block; height: 100%; background: var(--teal); border-radius: inherit; }
+    .alerta {
+        margin-top: 14px;
+        padding: 12px 15px;
+        background: #fff7ed;
+        border-left: 4px solid #E0603F;
+        border-radius: 7px;
     }
-
-    section {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 8px;
-        padding: 14px;
+    .alerta h3 { margin: 0 0 6px; color: #9a432e; }
+    .metricas section {
         margin: 12px 0;
+        padding: 15px;
+        overflow-x: auto;
+        background: #fbfbfe;
+        border: 1px solid var(--line);
+        border-radius: 11px;
     }
-    
-    .tabla { 
-        border-collapse: collapse; 
-        width: 100%; 
-        font-size: 0.9rem; 
-        display: block; 
-        overflow-x: auto; 
+    .metricas section h3 { margin-top: 0; }
+    .tabla { min-width: 520px; }
+    figure {
+        margin: 14px 0;
+        padding: 17px;
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        break-inside: avoid;
+    }
+    figure img { display: block; width: 100%; max-width: 100%; height: auto; margin-top: 8px; }
+    figcaption { color: var(--indigo); font-weight: 700; }
+    dt { margin-top: 8px; color: var(--indigo); font-weight: 700; }
+    dd { margin-left: 0; color: var(--muted); }
+    footer { margin-top: 27px; padding-top: 12px; border-top: 1px solid var(--line); font-size: .8rem; }
+
+    @media (max-width: 700px) {
+        body { padding: 12px; }
+        .report-shell { padding: 18px; border-radius: 12px; }
+        .report-header { margin: -18px -18px 20px; padding: 23px 18px; border-radius: 12px 12px 0 0; }
+        .tarjetas { grid-template-columns: 1fr; }
+        .ficha-tabla { min-width: 650px; }
+    }
+    @media print {
+        body { padding: 0; background: #fff; }
+        .report-shell { max-width: none; padding: 0; border: 0; box-shadow: none; }
+        .report-header { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+        .report-section, .kpi-card, figure { break-inside: avoid; }
+        .tabla-wrap { overflow: visible; }
     }
 
-    .tabla th { 
-        background: #eaf1ff; 
-        text-align: left; 
-    }
-
-    .tabla th, .tabla td {
-        border-bottom: 1px solid #dbe3ee; 
-        padding: 7px 9px; 
-    }
-
-    figure { 
-        margin: 22px 0; 
-        page-break-inside: avoid; 
-    }
-
-    figure img { 
-        display: block; 
-        max-width: 100%; 
-        height: auto; 
-        margin-top: 8px; 
-    }
-
-    figcaption { 
-        font-weight: bold; 
-    }
-    
-    dt { 
-        font-weight: bold; 
-        margin-top: 8px; 
-    } 
-    
-    dd { 
-        margin-left: 0; 
-    }
-    
-    @media print { 
-        body { max-width: none; padding: 10mm; } 
-        section, .kpi-card { break-inside: avoid; } 
-    }
     """
     # Construimos los bloques finales del reporte y escapamos nombres/texto dinámico.
     cards = "".join(
@@ -829,22 +905,67 @@ def generar_informe(
     accion_html = _valor_html(acciones) if acciones else "<p class='muted'>No se registraron acciones de limpieza.</p>"
     idioma = html.escape(str(interpretacion.get("idioma", "es")))
     advertencias = _valor_html(interpretacion.get("advertencias", []))
+    advertencias_html = (
+        f"<aside class='alerta'><h3>Advertencias</h3>{advertencias}</aside>"
+        if interpretacion.get("advertencias") else ""
+    )
+    contenido_graficos = (
+        "".join(imagenes)
+        if imagenes else "<p class='muted'>No se generaron gráficos.</p>"
+    )
     return f"""<!DOCTYPE html>
 
 
 
-<html lang="{idioma}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Informe DataLizer · {html.escape(str(nombre))}</title><style>{css}</style></head><body>
-<header><h1>Informe DataLizer</h1><p><strong>Dataset:</strong> {html.escape(str(nombre))}</p>
-<p><strong>Perfil:</strong> {html.escape(str(perfil))} · <strong>Origen de la decisión:</strong> {html.escape(str(origen))}</p></header>
-<h2>Ficha técnica</h2>
-<div class="tarjetas">{cards}</div>
-<div class="resumen-calidad">{resumen_calidad}</div>
-<div class="tabla-wrap">{tabla_ficha_html}</div>
-<h2>Interpretación</h2><p>{html.escape(str(justificacion))}</p>
-{f'<h3>Advertencias</h3>{advertencias}' if interpretacion.get('advertencias') else ''}
-<h2>Acciones de limpieza</h2>{accion_html}
-<h2>Métricas del perfil</h2>{metricas_html}
-<h2>Gráficos</h2>{''.join(imagenes) if imagenes else '<p class="muted">No se generaron gráficos.</p>'}
-<footer class="muted"><p>Generado por DataLizer.</p></footer></body></html>"""
+<html lang="{idioma}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Informe DataLizer · {html.escape(str(nombre))}</title>
+    <style>{css}</style>
+</head>
+<body>
+<main class="report-shell">
+    <header class="report-header">
+        <p class="eyebrow">DataLizer · Informe de análisis</p>
+        <h1>Informe del dataset</h1>
+        <p class="dataset-name">{html.escape(str(nombre))}</p>
+        <div class="metadata">
+            <span>Perfil: {html.escape(str(perfil))}</span>
+            <span>Origen: {html.escape(str(origen))}</span>
+        </div>
+    </header>
+
+    <section class="report-section">
+        <div class="section-title"><span class="section-number">01</span><h2>Ficha técnica</h2></div>
+        <div class="tarjetas">{cards}</div>
+        <div class="resumen-calidad">{resumen_calidad}</div>
+        <div class="tabla-wrap">{tabla_ficha_html}</div>
+    </section>
+
+    <section class="report-section">
+        <div class="section-title"><span class="section-number">02</span><h2>Interpretación</h2></div>
+        <p>{html.escape(str(justificacion))}</p>
+        {advertencias_html}
+    </section>
+
+    <section class="report-section">
+        <div class="section-title"><span class="section-number">03</span><h2>Acciones de limpieza</h2></div>
+        {accion_html}
+    </section>
+
+    <section class="report-section metricas">
+        <div class="section-title"><span class="section-number">04</span><h2>Métricas del perfil</h2></div>
+        {metricas_html}
+    </section>
+
+    <section class="report-section">
+        <div class="section-title"><span class="section-number">05</span><h2>Gráficos</h2></div>
+        {contenido_graficos}
+    </section>
+
+    <footer class="muted"><p>Informe generado por DataLizer.</p></footer>
+</main>
+</body>
+</html>"""
 
