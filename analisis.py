@@ -128,7 +128,7 @@ def _transformar_fecha(columna: pd.Series, transformacion: str) -> pd.Series:
     """Obtiene el día de la semana, el mes o el año de cada fecha."""
     fechas = _convertir_fechas(columna)
     if transformacion == "dia_semana":
-        return fechas.dt.dayofweek
+        return fechas.dt.day_of_week
     if transformacion == "mes":
         return fechas.dt.strftime("%Y-%m")
     return fechas.dt.year.astype("Int64")
