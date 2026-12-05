@@ -47,7 +47,18 @@ _TRANSFORMACIONES = {"ninguna", "dia_semana", "mes", "anio"}
 _AGREGACIONES = {"suma", "promedio", "conteo", "mediana", "ninguna"}
 
 def _preparar_figura(titulo: str, modo: str = "claro") -> tuple[Figure, Axes]:
-    # TODO Rol 3: docstring
+    """Crea una figura con el título y la paleta del modo seleccionado.
+
+    Args:
+        titulo: Texto que aparece como título del gráfico.
+        modo: Tema visual; admite ``"claro"`` u ``"oscuro"``.
+
+    Returns:
+        La figura de Matplotlib y sus ejes principales.
+
+    Raises:
+        ValueError: Si ``modo`` no es ``"claro"`` ni ``"oscuro"``.
+    """
     colores = _colores_para_modo(modo)
     fig = Figure(figsize=(8, 4.5), constrained_layout=True, facecolor=colores["fondo"])
     ax = fig.subplots()
@@ -82,7 +93,15 @@ def _texto_eje_x(columna: str, transformacion: str) -> str:
 # 2. Funciones de validación de los gráficos
 
 def validar_especificacion(espec: dict, tipos: dict[str, str]) -> list[str]:
-    # TODO Rol 3: docstring
+    """Comprueba que el tipo de gráfico y sus columnas sean compatibles.
+
+    Args:
+        espec: Tipo de gráfico, columnas X/Y, agregación y transformación.
+        tipos: Mapa de columnas a sus tipos detectados.
+
+    Returns:
+        Lista de errores; queda vacía si la especificación es válida.
+    """
     errores: list[str] = []
     if not isinstance(espec, Mapping):
         return ["La especificación debe ser un diccionario."]
@@ -180,7 +199,19 @@ def _agrupar_para_grafico(df: pd.DataFrame, espec: dict) -> pd.DataFrame:
     )
 
 def graficar(df: pd.DataFrame, espec: dict, modo: str = "claro") -> Figure:
-    # TODO Rol 3: docstring
+    """Construye un gráfico directo a partir del DataFrame y su especificación.
+
+    Args:
+        df: Datos que se van a visualizar.
+        espec: Instrucciones del gráfico y columnas que utilizará.
+        modo: Tema visual ``"claro"`` u ``"oscuro"``; por defecto, claro.
+
+    Returns:
+        Figura de Matplotlib lista para mostrar o guardar.
+
+    Raises:
+        ValueError: Si los datos, la especificación o el modo no son válidos.
+    """
     colores = _colores_para_modo(modo)
     if not isinstance(df, pd.DataFrame):
         raise ValueError("Los gráficos requieren un DataFrame.")
@@ -266,7 +297,7 @@ def graficar(df: pd.DataFrame, espec: dict, modo: str = "claro") -> Figure:
         grupos = [trabajo.loc[trabajo[x] == categoria, y].to_numpy() for categoria in categorias]
         if not grupos:
             raise ValueError("No hay datos completos para construir el boxplot.")
-        cajas= ax.boxplot(
+        ax.boxplot(
             grupos, 
             tick_labels=[str(c) for c in categorias], 
             patch_artist=True,
@@ -284,7 +315,19 @@ def graficar(df: pd.DataFrame, espec: dict, modo: str = "claro") -> Figure:
 
 
 def graficos_especiales(perfil: str, metricas: dict, modo: str = "claro") -> list[Figure]:
-    # TODO Rol 3: docstring
+    """Genera los gráficos especiales disponibles para el perfil analizado.
+
+    Args:
+        perfil: Perfil de análisis (genérico, comercial o temporal).
+        metricas: Resultados ya calculados por el módulo de análisis.
+        modo: Tema visual ``"claro"`` u ``"oscuro"``; por defecto, claro.
+
+    Returns:
+        Figuras correspondientes a las métricas disponibles para el perfil.
+
+    Raises:
+        ValueError: Si el modo visual no es válido.
+    """
     # Estos gráficos reciben resultados ya calculados por analisis.py. Aquí solo
     # se convierten en visualizaciones; no se vuelven a calcular las métricas.
     colores = _colores_para_modo(modo)
@@ -321,7 +364,7 @@ def graficos_especiales(perfil: str, metricas: dict, modo: str = "claro") -> lis
             pct_col = columnas.get("porcentaje_acumulado")
             if grupo_col and valor_col and pct_col:
                 tabla = pareto.head(15)
-                fig, ax = _preparar_figura("Análisis de Pareto por categoría")
+                fig, ax = _preparar_figura("Análisis de Pareto por categoría", modo)
                 etiquetas = tabla[grupo_col].astype(str).tolist()
                 valores = pd.to_numeric(tabla[valor_col], errors="coerce").fillna(0).to_numpy()
                 acumulado = pd.to_numeric(tabla[pct_col], errors="coerce").fillna(0).to_numpy()
@@ -373,7 +416,18 @@ def graficos_especiales(perfil: str, metricas: dict, modo: str = "claro") -> lis
 # 4. Funciones de código (Convierten especificaciones de la app en código de Python)
 
 def generar_codigo(espec: dict, nombre_archivo: str = "datos.csv") -> str:
-    # TODO Rol 3: docstring
+    """Genera código Python que reproduce el gráfico solicitado.
+
+    Args:
+        espec: Especificación del gráfico que se va a convertir en código.
+        nombre_archivo: Ruta del CSV que leerá el código generado.
+
+    Returns:
+        Código Python listo para copiar y ejecutar con la paleta clara.
+
+    Raises:
+        ValueError: Si faltan columnas o las opciones del gráfico no son válidas.
+    """
     # Esta función no dibuja en la aplicación: arma y devuelve un texto Python
     # que el usuario puede copiar y ejecutar por su cuenta.
     # Validación estructural aquí; el catálogo de tipos depende del DataFrame real.
@@ -557,7 +611,20 @@ def generar_informe(
     figuras: list[Figure],
     interpretacion: dict | None = None,
 ) -> str:
-    # TODO Rol 3: docstring
+    """Construye un informe HTML autocontenido con ficha, métricas y gráficos.
+
+    Args:
+        nombre: Nombre del dataset que aparecerá en el encabezado.
+        ficha: Resumen de filas, columnas, tipos, nulos y valores únicos.
+        decision: Perfil detectado y origen de la decisión.
+        metricas: Resultados del análisis que se incluirán en el informe.
+        acciones: Acciones de limpieza realizadas o registradas.
+        figuras: Figuras de Matplotlib, opcionalmente junto a un título.
+        interpretacion: Resumen, hallazgos, supuestos, conclusiones y alertas.
+
+    Returns:
+        Documento HTML con las figuras PNG incrustadas en base64.
+    """
     # Normalizamos argumentos opcionales para poder trabajar con diccionarios
     # y listas vacíos cuando alguna etapa no tenga resultados.
     ficha = ficha or {}
@@ -569,6 +636,10 @@ def generar_informe(
     perfil = decision.get("perfil", "generico")
     origen = decision.get("origen", "usuario")
     justificacion = interpretacion.get("resumen") or decision.get("justificacion") or "Análisis sin IA."
+    hallazgos = interpretacion.get("hallazgos", [])
+    supuestos = interpretacion.get("supuestos", [])
+    siguiente_paso = interpretacion.get("siguiente_paso", "")
+    conclusiones = interpretacion.get("conclusiones", [])
 
     # Solo estos tres valores van en las tarjetas de resumen.
     metadatos = {
@@ -854,6 +925,21 @@ def generar_informe(
         border-radius: 7px;
     }
     .alerta h3 { margin: 0 0 6px; color: #9a432e; }
+    .hallazgos, .supuestos, .conclusiones {
+        margin: 12px 0;
+        padding: 13px 15px;
+        background: #f6f5ff;
+        border-left: 4px solid var(--primary);
+        border-radius: 7px;
+    }
+    .hallazgos h3, .supuestos h3, .conclusiones h3 { margin: 0 0 6px; }
+    .siguiente-paso {
+        margin: 12px 0;
+        padding: 13px 15px;
+        background: #edf7f6;
+        border-left: 4px solid var(--teal);
+        border-radius: 7px;
+    }
     .metricas section {
         margin: 12px 0;
         padding: 15px;
@@ -909,6 +995,23 @@ def generar_informe(
         f"<aside class='alerta'><h3>Advertencias</h3>{advertencias}</aside>"
         if interpretacion.get("advertencias") else ""
     )
+    hallazgos_html = (
+        f"<div class='hallazgos'><h3>Hallazgos</h3>{_valor_html(hallazgos)}</div>"
+        if hallazgos else ""
+    )
+    supuestos_html = (
+        f"<div class='supuestos'><h3>Supuestos</h3>{_valor_html(supuestos)}</div>"
+        if supuestos else ""
+    )
+    siguiente_paso_html = (
+        f"<aside class='siguiente-paso'><strong>Siguiente paso:</strong> "
+        f"{html.escape(str(siguiente_paso))}</aside>"
+        if siguiente_paso else ""
+    )
+    conclusiones_html = (
+        f"<div class='conclusiones'><h3>Conclusiones</h3>{_valor_html(conclusiones)}</div>"
+        if conclusiones else ""
+    )
     contenido_graficos = (
         "".join(imagenes)
         if imagenes else "<p class='muted'>No se generaron gráficos.</p>"
@@ -946,6 +1049,10 @@ def generar_informe(
     <section class="report-section">
         <div class="section-title"><span class="section-number">02</span><h2>Interpretación</h2></div>
         <p>{html.escape(str(justificacion))}</p>
+        {hallazgos_html}
+        {supuestos_html}
+        {siguiente_paso_html}
+        {conclusiones_html}
         {advertencias_html}
     </section>
 
