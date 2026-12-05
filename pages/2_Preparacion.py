@@ -185,6 +185,7 @@ with st.container(key="lienzo_preparacion"):
             text-align: left !important;
         }
 
+
         div[data-testid="stTable"] thead th:first-child {
             border-top-left-radius: 14px !important;
             border-bottom-left-radius: 14px !important;
@@ -369,7 +370,8 @@ with st.container(key="lienzo_preparacion"):
             )
 
             n_filas = st.slider("Filas a mostrar", min_value=5, max_value=50, value=10, step=5)
-            st.table(df_limpio.head(n_filas))
+            with st.container(height=360, border=False):
+                st.table(df_limpio.head(n_filas))
 
         with st.container(key="caja_ficha_tecnica"):
             st.markdown(
@@ -473,16 +475,24 @@ with st.container(key="lienzo_preparacion"):
                 )
                 st.table(resumen_incidencias.set_index("Columna"))
 
-                with st.expander("Ver detalle fila por fila (primeras 50 incidencias)"):
-                    detalle_mostrar = df_problemas.head(50).rename(
-                        columns={
-                            "fila": "Fila",
-                            "columna": "Columna",
-                            "problema": "Problema",
-                            "valor": "Valor detectado",
-                        }
-                    )
-                    st.table(detalle_mostrar.set_index("Fila"))
+                st.markdown(
+                    """
+                    <h4 style="margin: 1.25rem 0 0.5rem 0; font-size: 1.05rem; font-weight: 700; color: #111111;">
+                        Detalle fila por fila (primeras 50 incidencias)
+                    </h4>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                detalle_mostrar = df_problemas.head(50).rename(
+                    columns={
+                        "fila": "Fila",
+                        "columna": "Columna",
+                        "problema": "Problema",
+                        "valor": "Valor detectado",
+                    }
+                )
+                with st.container(height=360, border=False):
+                        st.table(detalle_mostrar.set_index("Fila"))
 
 
     # --- PESTAÑA 3: LIMPIEZA ---
@@ -822,7 +832,8 @@ with st.container(key="lienzo_preparacion"):
                 )
 
             st.markdown("<div style='margin-top: 0.75rem;'></div>", unsafe_allow_html=True)
-            st.table(df_filtrado.head(20))
+            with st.container(height=360, border=False):
+                st.table(df_filtrado.head(20))
 
             st.divider()
 
