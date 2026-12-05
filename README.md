@@ -3,14 +3,13 @@
 <div align="center">
 
 <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logo_datalizer_oscuro.png">
-    <source media="(prefers-color-scheme: light)" srcset="assets/logo_datalizer_claro.png">
-    <img src="assets/logo_datalizer_claro.png" alt="Logo DataLizer" width="120" />
-  </picture>
-  # DataLizer
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo_datalizer_horizontal_oscuro.png">
+  <source media="(prefers-color-scheme: light)" srcset="assets/logo_datalizer_horizontal_claro.png">
+  <img src="assets/logo_datalizer_horizontal_claro.png" alt="DataLizer" width="420" />
+</picture>
 
-  **Asistente de preparación y análisis de datasets con perfiles de dominio e IA**  
-  *Proyecto de Python · Samsung Innovation Campus 2026 · Equipo Py:Zero*
+**Asistente de preparación y análisis de datasets con perfiles de dominio e IA**  
+*Proyecto de Python · Samsung Innovation Campus 2026 · Equipo Py:Zero*
 
 <p>
   <a href="https://pyzero.streamlit.app/">
@@ -35,7 +34,9 @@
     <a href="#instalación">Instalación</a> •
     <a href="#uso">Uso</a> •
     <a href="#resultado">Resultado</a> •
-    <a href="#equipo-py-zero">Equipo</a>
+    <a href="#equipo-pyzero">Equipo</a> •
+    <a href="#fuentes-de-los-datos">Fuentes</a> •
+    <a href="#decisiones">Decisiones</a>
   </p>
 
 </div>
@@ -112,6 +113,8 @@ Principales tecnologías y librerías utilizadas para construir DataLizer:
   <a href="https://docs.pytest.org/"><img src="https://img.shields.io/badge/Pytest-9.2.0-212B45?style=for-the-badge&logo=pytest&logoColor=white&labelColor=1F2350" alt="Pytest 9.2.0" /></a>
 </p>
 
+<p align="right">(<a href="#readme-top">volver arriba</a>)</p>
+
 ---
 
 ## Instalación
@@ -169,13 +172,36 @@ streamlit run streamlit_app.py
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>
 
-### Equipo Py: Zero
+---
 
-<a href="https://github.com/profesor003-fundesteam/pyzero/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=profesor003-fundesteam/pyzero&v3" alt="Contribuidores de DataLizer" />
-</a>
+## Equipo Py:Zero
 
-## Aporte de cada rol
+<table align="center">
+  <tr>
+    <td align="center" valign="top" width="20%">
+      <a href="https://github.com/NoelRevotn"><img src="https://github.com/NoelRevotn.png?size=120" width="80" alt="Noel Echeverría" /><br /><b>Noel Echeverría</b></a><br />
+      <sub>Rol 1 · Datos, pruebas e integración</sub>
+    </td>
+    <td align="center" valign="top" width="20%">
+      <a href="https://github.com/desireemichelle"><img src="https://github.com/desireemichelle.png?size=120" width="80" alt="Desiree Luzardo" /><br /><b>Desiree Luzardo</b></a><br />
+      <sub>Rol 2 · Análisis estadístico y perfiles</sub>
+    </td>
+    <td align="center" valign="top" width="20%">
+      <a href="https://github.com/adrianelv15"><img src="https://github.com/adrianelv15.png?size=120" width="80" alt="Adrián Vallarino" /><br /><b>Adrián Vallarino</b></a><br />
+      <sub>Rol 3 · Visualización, código e informe</sub>
+    </td>
+    <td align="center" valign="top" width="20%">
+      <a href="https://github.com/marcostello2909-dot"><img src="https://github.com/marcostello2909-dot.png?size=120" width="80" alt="Marcos Tello" /><br /><b>Marcos Tello</b></a><br />
+      <sub>Rol 4 · IA y presentación</sub>
+    </td>
+    <td align="center" valign="top" width="20%">
+      <a href="https://github.com/gsolis-dev"><img src="https://github.com/gsolis-dev.png?size=120" width="80" alt="Grace Solís" /><br /><b>Grace Solís</b></a><br />
+      <sub>Rol 5 · Aplicación y despliegue</sub>
+    </td>
+  </tr>
+</table>
+
+### Aporte de cada rol
 
 <details>
 <summary><b>Rol 1 · Datos, pruebas e integración — Noel Echeverría</b></summary>
@@ -266,13 +292,22 @@ Formato: `fecha · decisión · motivo · quién decidió`
 - `03/12/2026` · Se corrigen en `graficos.py` el código generado (sangría y dibujo duplicado), la conversión de fechas en texto antes de agrupar y la validación de barras con agregación sin columna Y · Errores verificados en la revisión de integración; el código del gráfico es la propuesta de valor principal (v4 §2.4) · Noel (revisión de integración, Rol 1)
 - `03/12/2026` · Todo cambio entra a `main` por pull request aprobado por el Rol 1; nadie aprueba su propio PR · Hubo un commit directo a `main` y un PR autoaprobado · Noel (pendiente de confirmar en el grupo)
 - `03/12/2026` · `cargar_archivo` detecta el separador del CSV con `csv.Sniffer` (coma, punto y coma, tabulador o barra) en lugar de `sep=None` · Más predecible con archivos pequeños; si no lo detecta, usa coma · Noel
+- `03/12/2026` · Si la licencia Apache 2.0 de la copia `faresashraf1001` no se puede respaldar, el dataset de supermercado se reemplaza por uno comercial con licencia CC0 · La copia podría no ser la fuente original · Noel
 - `03/12/2026` · Los archivos del núcleo separan sus secciones con `# N. …` (no con `# ---------- N. … ----------` de la sección 11) · Ya estaba así en el repositorio y es consistente dentro de cada archivo; cambiarlo solo agrega ruido · Noel
 - `04/12/2026` · El código generado lee el CSV limpio descargado en Preparación (`limpio_<dataset>.csv`) y el de los gráficos especiales usa solo pandas y Matplotlib · Así reproduce exactamente lo que muestra la app, con limpieza y filtros · Noel (revisión de integración, Rol 1)
 - `04/12/2026` · Los filtros de Preparación se conservan al ir y volver de Análisis (una columna a la vez) · Antes se perdían al volver y Análisis usaba todas las filas sin avisar · Noel
 - `04/12/2026` · El informe HTML incluye hallazgos, supuestos y siguiente paso; la interpretación se descarta si cambian el perfil, los roles o los datos · El informe no debe mezclar conclusiones de otro análisis · Noel
 - `04/12/2026` · Un rol solo acepta columnas de su tipo; si no hay ninguna, el perfil no aplica · Evita métricas sin sentido (por ejemplo, una fecha como categoría) · Noel
 - `04/12/2026` · La clave de Gemini se valida con `ia.verificar_clave` (consulta el modelo, sin generar texto) · La validación anterior dependía de la confianza del modelo y gastaba cuota · Noel
-- `03/12/2026` · Si la licencia Apache 2.0 de la copia `faresashraf1001` no se puede respaldar, el dataset de supermercado se reemplaza por uno comercial con licencia CC0 · La copia podría no ser la fuente original · Noel
 - `04/12/2026` · Desplegar la aplicación en Streamlit Community Cloud (`https://pyzero.streamlit.app/`) y actualizar el `README.md` con el enlace y versiones del stack · Tener la app pública disponible para la entrega y documentar el entorno final · Grace y equipo
-- `04/12/2026· Implementar tema claro y oscuro sincronizado con variables CSS y persistente entre páginas · Mejorar legibilidad y comodidad visual · Grace
+- `04/12/2026` · Implementar tema claro y oscuro sincronizado con variables CSS y persistente entre páginas · Mejorar legibilidad y comodidad visual · Grace
+- `05/12/2026` · `graficos.py` recibe el modo `claro` u `oscuro`; Análisis traduce el tema activo (`light`/`dark`) antes de graficar · Los gráficos fallaban con «El modo debe ser 'claro' u 'oscuro'» · Noel (depuración final, Rol 1)
+- `05/12/2026` · El interruptor propio es el único control de tema; el selector nativo de Streamlit se oculta y se sincroniza en segundo plano · Streamlit no vuelve a ejecutar la app al cambiar el tema desde su menú, así que ambos controles se desincronizaban · Noel
+- `05/12/2026` · El interruptor de tema, la clave de Gemini y el idioma guardan su valor con `key`; el contexto del dataset usa `w_contexto` · Con `value=` o `index=` Streamlit recreaba el widget y se perdía uno de cada dos cambios · Noel
+- `05/12/2026` · «Reiniciar análisis» borra la sesión salvo la clave, el idioma y el tema · Conserva lo que el usuario configuró sin reescribir el estado de widgets ya dibujados · Noel
+- `05/12/2026` · La pestaña usa `favicon_datalizer`, la barra lateral el logo horizontal oscuro y el README el logo horizontal claro u oscuro según el tema de GitHub · El favicon cuadrado se lee mejor a 16 px y el encabezado de la barra (`--dl-hero`) es oscuro en ambos temas · Noel
+- `05/12/2026` · El título de Inicio se mantiene como «¡Hello, Bienvenida/o a DataLizer!» · Preferencia del equipo · Equipo
+- `05/12/2026` · El informe HTML conserva los gráficos con el tema activo al descargarlo · Refleja lo que el usuario vio y evita volver a dibujar las figuras · Noel
+- `05/12/2026` · Se reemplazan `use_container_width` por `width="stretch"` y `.dt.dayofweek` por `.dt.day_of_week` · Ambas formas están obsoletas en Streamlit 1.67 y pandas 3.1 y llenaban los registros de advertencias · Noel
+
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>
