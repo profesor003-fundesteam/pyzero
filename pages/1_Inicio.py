@@ -38,12 +38,15 @@ def usar_dataset(df: pd.DataFrame, nombre: str) -> None:
     st.session_state["acciones"] = []
     st.session_state["problemas"] = None
     st.session_state["filtros"] = {}
+    st.session_state["filtro_columna"] = None
     st.session_state["metricas"] = None
     st.session_state["figuras"] = []
     st.session_state["figuras_pedidas"] = []
     st.session_state["interpretacion"] = None
     st.session_state["espec_explorada"] = None
     st.session_state["espec_chat"] = None
+    st.session_state["chat_analisis"] = []
+    st.session_state["firma_interpretacion"] = None
     st.session_state["decision"] = None
 
 
@@ -265,4 +268,4 @@ with st.container(key="contenedor_subida"):
                 usar_dataset(df_subido, archivo_subido.name)
                 st.switch_page("pages/2_Preparacion.py")
             except ValueError as error:
-                st.error(str(error))
+                st.error(str(error))

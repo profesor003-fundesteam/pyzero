@@ -1,5 +1,8 @@
 # TODO(Noel): docstring del módulo
 
+import pytest
+
+import ia
 from ia import _filtrar_hallazgos, _validar_plan, crear_cliente, interpretar, proponer_perfil, traducir_pedido
 
 FICHA = {
@@ -74,3 +77,39 @@ def test_filtrar_hallazgos_quita_metricas_inexistentes_y_limita_sugerencias():
     resultado = _filtrar_hallazgos(interpretacion, {"total": 10.0})
     assert [h["metrica"] for h in resultado["hallazgos"]] == ["total"]
     assert len(resultado["sugerencias"]) == 4
+
+
+class _ErrorGemini(Exception):
+    def __init__(self, code):
+        super().__init__(f"error {code}")
+        self.code = code
+
+
+class _ClienteFalso:
+    """Imita cliente.models.get: lanza el error indicado para cada modelo o responde."""
+
+    def __init__(self, errores):
+        self.errores = errores
+        self.models = self
+
+    def get(self, model):
+        codigo = self.errores.get(model)
+        if codigo:
+            raise _ErrorGemini(codigo)
+        return {"name": model}
+
+
+@pytest.mark.parametrize("errores, esperado", [
+    ({}, True),                                            # clave correcta
+    ({ia.MODELO: 400, ia.MODELO_RESPALDO: 400}, False),    # clave inválida
+    ({ia.MODELO: 403}, False),                             # sin permisos
+    ({ia.MODELO: 429}, True),                              # cuota agotada: la clave sí es válida
+    ({ia.MODELO: 404}, True),                              # el modelo principal no existe, el respaldo sí
+])
+def test_verificar_clave(monkeypatch, errores, esperado):
+    monkeypatch.setattr(ia, "crear_cliente", lambda clave: _ClienteFalso(errores))
+    assert ia.verificar_clave("clave") is esperado
+
+
+def test_verificar_clave_sin_clave_es_falso():
+    assert ia.verificar_clave("") is False

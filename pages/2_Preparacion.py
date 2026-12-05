@@ -1,3 +1,5 @@
+import html
+
 import streamlit as st
 import pandas as pd
 from datos import (
@@ -7,6 +9,7 @@ from datos import (
     crear_ficha,
     diagnosticar,
     limpiar,
+    nombre_descarga,
     opciones_filtro,
 )
 
@@ -31,6 +34,8 @@ if "df_original" not in st.session_state or st.session_state["df_original"] is N
 # Se trabaja siempre sobre df_limpio para conservar df_original intacto por si hay que restaurar
 df_limpio = st.session_state["df_limpio"]
 nombre = st.session_state.get("nombre_dataset", "Dataset")
+nombre_html = html.escape(str(nombre))
+base_descarga = nombre_descarga(nombre)
 
 
 # Contenedor principal con bordes redondeados que envuelve toda la pantalla
@@ -67,7 +72,7 @@ with st.container(key="lienzo_preparacion"):
                     border-radius: 999px;
                     font-size: 0.78rem;
                 ">DATASET ACTIVO</span>
-                <strong style="color: #111111;">{nombre}</strong>
+                <strong style="color: #111111;">{nombre_html}</strong>
                 <span>•</span>
                 <span>{df_limpio.shape[0]:,} filas × {df_limpio.shape[1]} columnas</span>
             </div>
@@ -589,7 +594,7 @@ with st.container(key="lienzo_preparacion"):
                 with c_btn:
                     if st.button("Aplicar", key="btn_limp_3", use_container_width=True):
                         antes = len(df_limpio)
-                        df_nuevo = df_limpio.dropna(how="any").reset_index(drop=True)
+                        df_nuevo = df_limpio.dropna(how="any")  # conserva el índice original (decisión 01/12)
                         eliminadas = antes - len(df_nuevo)
                         if eliminadas > 0:
                             st.session_state["df_limpio"] = df_nuevo
@@ -725,7 +730,23 @@ with st.container(key="lienzo_preparacion"):
                 + list(opciones_disp["fechas"].keys())
             )
             columnas_disponibles = ["(Sin filtro)"] + columnas_filtrables
-            col_elegida = st.selectbox("Selecciona una columna para filtrar", options=columnas_disponibles)
+
+            # Los filtros se guardan en session_state («filtro_columna» y «filtros») para que
+            # sigan activos al volver de Análisis. Streamlit borra el estado de los widgets
+            # de una página que no se está mostrando, así que aquí se vuelven a sembrar
+            # desde lo guardado, ajustados a las opciones actuales del dataset.
+            filtros_guardados = st.session_state.get("filtros") or {}
+            columna_guardada = st.session_state.get("filtro_columna")
+            if columna_guardada not in columnas_disponibles:
+                columna_guardada = "(Sin filtro)"
+            if "w_filtro_columna" not in st.session_state or st.session_state["w_filtro_columna"] not in columnas_disponibles:
+                st.session_state["w_filtro_columna"] = columna_guardada
+            col_elegida = st.selectbox(
+                "Selecciona una columna para filtrar",
+                options=columnas_disponibles,
+                key="w_filtro_columna",
+            )
+            st.session_state["filtro_columna"] = col_elegida
 
             df_filtrado = df_limpio.copy()
             filtros_activos = {"fechas": {}, "categorias": {}, "rangos": {}}
@@ -735,23 +756,36 @@ with st.container(key="lienzo_preparacion"):
                     if col_elegida in opciones_disp["rangos"]:
                         val_min, val_max = opciones_disp["rangos"][col_elegida]
                         if val_min < val_max:
+                            clave_w = f"w_rango_{col_elegida}"
+                            previo = st.session_state.get(clave_w) or filtros_guardados.get("rangos", {}).get(col_elegida)
+                            if previo:
+                                previo = (max(val_min, float(previo[0])), min(val_max, float(previo[1])))
+                                if previo[0] > previo[1]:
+                                    previo = None
+                            st.session_state[clave_w] = previo or (val_min, val_max)
                             rango = st.slider(
                                 f"Rango de valores para {col_elegida}",
                                 min_value=val_min,
                                 max_value=val_max,
-                                value=(val_min, val_max),
+                                key=clave_w,
                             )
-                            filtros_activos["rangos"][col_elegida] = rango
+                            if tuple(rango) != (val_min, val_max):
+                                filtros_activos["rangos"][col_elegida] = rango
                         else:
                             st.info(f"La columna «{col_elegida}» tiene un único valor ({val_min}).")
 
                     elif col_elegida in opciones_disp["categorias"]:
                         opciones_cat = opciones_disp["categorias"][col_elegida]
+                        clave_w = f"w_categorias_{col_elegida}"
+                        previo = st.session_state.get(clave_w)
+                        if previo is None:
+                            previo = filtros_guardados.get("categorias", {}).get(col_elegida, [])
+                        st.session_state[clave_w] = [v for v in previo if v in opciones_cat]
                         seleccion = st.multiselect(
                             f"Buscar y seleccionar valores en «{col_elegida}» (déjalo vacío para ver todos)",
                             options=opciones_cat,
-                            default=[],
                             placeholder="Escribe para buscar en la lista inteligente...",
+                            key=clave_w,
                         )
                         if seleccion:
                             filtros_activos["categorias"][col_elegida] = seleccion
@@ -759,14 +793,30 @@ with st.container(key="lienzo_preparacion"):
                     elif col_elegida in opciones_disp["fechas"]:
                         f_min, f_max = opciones_disp["fechas"][col_elegida]
                         if f_min < f_max:
+                            clave_w = f"w_fechas_{col_elegida}"
+                            previo = st.session_state.get(clave_w) or filtros_guardados.get("fechas", {}).get(col_elegida)
+                            if isinstance(previo, (tuple, list)) and len(previo) == 1:
+                                pass  # el usuario está eligiendo la fecha final: no se toca
+                            else:
+                                if isinstance(previo, (tuple, list)) and len(previo) == 2:
+                                    previo = (max(f_min, previo[0]), min(f_max, previo[1]))
+                                    if previo[0] > previo[1]:
+                                        previo = None
+                                else:
+                                    previo = None
+                                st.session_state[clave_w] = previo or (f_min, f_max)
                             rango_fechas = st.date_input(
                                 f"Rango de fechas para {col_elegida}",
-                                value=(f_min, f_max),
                                 min_value=f_min,
                                 max_value=f_max,
+                                key=clave_w,
                             )
-                            if isinstance(rango_fechas, tuple) and len(rango_fechas) == 2:
-                                filtros_activos["fechas"][col_elegida] = rango_fechas
+                            if (
+                                isinstance(rango_fechas, (tuple, list))
+                                and len(rango_fechas) == 2
+                                and tuple(rango_fechas) != (f_min, f_max)
+                            ):
+                                filtros_activos["fechas"][col_elegida] = tuple(rango_fechas)
                         else:
                             st.info(f"La columna «{col_elegida}» solo tiene registros del {f_min}.")
 
@@ -806,7 +856,7 @@ with st.container(key="lienzo_preparacion"):
                 st.download_button(
                     label="Descargar CSV",
                     data=a_csv(df_filtrado),
-                    file_name=f"limpio_{nombre}.csv",
+                    file_name=f"{base_descarga}.csv",
                     mime="text/csv",
                     type="primary",
                     use_container_width=True,
@@ -816,7 +866,7 @@ with st.container(key="lienzo_preparacion"):
                 st.download_button(
                     label="Descargar Excel",
                     data=a_excel(df_filtrado),
-                    file_name=f"limpio_{nombre}.xlsx",
+                    file_name=f"{base_descarga}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     use_container_width=True,
                 )
@@ -827,4 +877,4 @@ with st.container(key="lienzo_preparacion"):
             st.divider()
 
             if st.button("Continuar a Análisis →", type="primary", use_container_width=True):
-                st.switch_page("pages/3_Analisis.py")
+                st.switch_page("pages/3_Analisis.py")

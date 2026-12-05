@@ -10,7 +10,7 @@
   *Proyecto de Python · Samsung Innovation Campus 2026 · Equipo Py:Zero*
 
 <p>
-    <a href="https://TU-ENLACE-AQUI.streamlit.app">
+    <a href="https://pyzero.streamlit.app/">
       <img src="https://img.shields.io/badge/Probar_DataLizer-Streamlit-FA8072?style=for-the-badge&logo=streamlit&logoColor=white&labelColor=262730" alt="Probar DataLizer en Streamlit" />
     </a>
   </p>
@@ -56,11 +56,13 @@ Desde una interfaz guiada, perfila y limpia los datos de forma automática y reg
 
 ## Vista previa
 
+<!-- TODO (rediseño): agregar assets/captura_inicio.png con la paleta final y quitar este comentario.
 <div align="center">
   <img src="assets/captura_inicio.png" alt="Pantalla de inicio de DataLizer" width="85%" />
   <br />
   <sub><i>Galería de datasets de prueba y carga de archivos CSV/Excel en DataLizer.</i></sub>
 </div>
+-->
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>
 
@@ -116,7 +118,7 @@ Principales tecnologías y librerías utilizadas para construir DataLizer:
 1. **Clonar el repositorio y entrar al directorio:**
 
 ```powershell
-git clone [https://github.com/profesor003-fundesteam/pyzero.git](https://github.com/profesor003-fundesteam/pyzero.git)
+git clone https://github.com/profesor003-fundesteam/pyzero.git
 cd pyzero
 ```
 
@@ -133,17 +135,13 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-4. *(Opcional)* **Configurar la API Key de Gemini** en un archivo `.env` en la raíz:
-
-```env
-GEMINI_API_KEY="tu_clave_aqui"
-```
-
-5. **Iniciar la aplicación:**
+4. **Iniciar la aplicación:**
 
 ```powershell
 streamlit run streamlit_app.py
 ```
+
+5. *(Opcional)* **Activar la IA:** pega tu clave de Gemini en la barra lateral de la app (campo «Clave API de Gemini»). La clave solo vive en tu sesión; sin clave, todo el flujo funciona en modo manual.
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>
 
@@ -165,7 +163,7 @@ streamlit run streamlit_app.py
 ## Resultado
 
 - **Flujo completo sin código:** Aplicación web funcional en tres etapas guiadas (**Inicio → Preparación → Análisis**) que lleva a una pyme o analista junior desde datos crudos hasta conclusiones respaldadas por métricas reales.
-- **Aprendizaje y auditabilidad:** Cada gráfico incluye el código `pandas`/`Matplotlib` que lo reproduce, y cada limpieza queda registrada sin alterar los datos originales.
+- **Aprendizaje y auditabilidad:** Cada gráfico incluye el código `pandas`/`Matplotlib` que lo reproduce a partir del CSV limpio que se descarga en Preparación, y cada limpieza queda registrada sin alterar los datos originales.
 - **Hoja de ruta:** Proyectada hacia integración directa con sistemas centrales de pymes (ventas, inventario, facturación), control de acceso por roles (IAM), perfil financiero dedicado y modelo freemium.
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>
@@ -182,7 +180,7 @@ streamlit run streamlit_app.py
 <summary><b>Rol 1 · Datos, pruebas e integración — Noel Echeverría</b></summary>
 <br />
 
-- Desarrollo de `datos.py` y `limpieza.py`: carga de CSV/Excel, detección automática de tipos, fichas técnicas, galería de demos (`DEMOS`), auditoría de calidad, reglas de limpieza trazables y exportación.
+- Desarrollo de `datos.py`: carga de CSV/Excel, detección automática de tipos, fichas técnicas, galería de demos (`DEMOS`), auditoría de calidad, reglas de limpieza trazables y exportación.
 - Configuración de pruebas unitarias (`pytest`) e integración de ramas en el repositorio.
 </details>
 
@@ -268,6 +266,11 @@ Formato: `fecha · decisión · motivo · quién decidió`
 - `03/12/2026` · Todo cambio entra a `main` por pull request aprobado por el Rol 1; nadie aprueba su propio PR · Hubo un commit directo a `main` y un PR autoaprobado · Noel (pendiente de confirmar en el grupo)
 - `03/12/2026` · `cargar_archivo` detecta el separador del CSV con `csv.Sniffer` (coma, punto y coma, tabulador o barra) en lugar de `sep=None` · Más predecible con archivos pequeños; si no lo detecta, usa coma · Noel
 - `03/12/2026` · Los archivos del núcleo separan sus secciones con `# N. …` (no con `# ---------- N. … ----------` de la sección 11) · Ya estaba así en el repositorio y es consistente dentro de cada archivo; cambiarlo solo agrega ruido · Noel
+- `04/12/2026` · El código generado lee el CSV limpio descargado en Preparación (`limpio_<dataset>.csv`) y el de los gráficos especiales usa solo pandas y Matplotlib · Así reproduce exactamente lo que muestra la app, con limpieza y filtros · Noel (revisión de integración, Rol 1)
+- `04/12/2026` · Los filtros de Preparación se conservan al ir y volver de Análisis (una columna a la vez) · Antes se perdían al volver y Análisis usaba todas las filas sin avisar · Noel
+- `04/12/2026` · El informe HTML incluye hallazgos, supuestos y siguiente paso; la interpretación se descarta si cambian el perfil, los roles o los datos · El informe no debe mezclar conclusiones de otro análisis · Noel
+- `04/12/2026` · Un rol solo acepta columnas de su tipo; si no hay ninguna, el perfil no aplica · Evita métricas sin sentido (por ejemplo, una fecha como categoría) · Noel
+- `04/12/2026` · La clave de Gemini se valida con `ia.verificar_clave` (consulta el modelo, sin generar texto) · La validación anterior dependía de la confianza del modelo y gastaba cuota · Noel
 - `03/12/2026` · Si la licencia Apache 2.0 de la copia `faresashraf1001` no se puede respaldar, el dataset de supermercado se reemplaza por uno comercial con licencia CC0 · La copia podría no ser la fuente original · Noel
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>
