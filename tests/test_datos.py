@@ -24,6 +24,7 @@ import pytest
 
 # Importa las funciones necesarias para realizar los tests de aplicación de los datos.
 from datos import (
+    nombre_descarga,
     DEMOS,
     a_csv,
     a_excel,
@@ -346,3 +347,12 @@ def test_exportaciones_devuelven_bytes_con_las_filas_filtradas(limpio):
     assert isinstance(csv, bytes) and isinstance(excel, bytes)
     assert len(pd.read_csv(io.BytesIO(csv), encoding="utf-8-sig")) == len(filtrado)
     assert len(pd.read_excel(io.BytesIO(excel))) == len(filtrado)
+
+
+@pytest.mark.parametrize("nombre, esperado", [
+    ("ventas.csv", "limpio_ventas"),
+    ("Ventas.XLSX", "limpio_Ventas"),
+    ("Ventas de supermercado", "limpio_Ventas de supermercado"),
+])
+def test_nombre_descarga_no_repite_la_extension(nombre, esperado):
+    assert nombre_descarga(nombre) == esperado

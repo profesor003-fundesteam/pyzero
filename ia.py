@@ -47,6 +47,30 @@ def crear_cliente(clave: str) -> genai.Client | None:
             return None
 
 
+def verificar_clave(clave: str) -> bool:
+    """Comprueba la clave consultando los datos del modelo, sin generar texto ni gastar cuota.
+
+    Devuelve True si Gemini reconoce la clave (también ante errores temporales
+    429, 500 o 503, porque la clave sí llegó a validarse) y False si no hay
+    clave o Gemini la rechaza.
+    """
+    cliente = crear_cliente(clave)
+    if cliente is None:
+        return False
+    for modelo in (MODELO, MODELO_RESPALDO):
+        try:
+            cliente.models.get(model=modelo)
+            return True
+        except Exception as error:
+            codigo = getattr(error, "code", None)
+            if codigo in (429, 500, 503):
+                return True
+            if codigo == 404:
+                continue     # el modelo no existe: se prueba el de respaldo
+            return False     # 400, 401 o 403: clave inválida o sin permisos
+    return False
+
+
 def _pedir_json(cliente, sistema: str, prompt: str, esquema) -> dict | None:
     """Pide una respuesta JSON, la valida con Pydantic y la devuelve como dict.
 
@@ -324,4 +348,4 @@ def traducir_pedido(cliente: genai.Client | None, pedido: str, ficha: dict) -> d
             especificacion["y"] = None   # contar filas no usa una columna Y
         return respuesta
     except Exception:
-        return None
+        return None

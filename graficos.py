@@ -332,32 +332,33 @@ def generar_codigo(espec: dict, nombre_archivo: str = "datos.csv") -> str:
     # repr evita que nombres de columnas, títulos o rutas rompan la plantilla.
     x_repr, y_repr = repr(x), repr(y)
     titulo_repr, archivo_repr = repr(str(titulo)), repr(str(nombre_archivo))
+    lector = "read_excel" if str(nombre_archivo).lower().endswith(".xlsx") else "read_csv"
     encabezado = f'''import pandas as pd
 import matplotlib.pyplot as plt
 
-df = pd.read_csv({archivo_repr})
+df = pd.{lector}({archivo_repr})
 '''
     if tipo in {"barras", "linea"}:
         # Preparamos la columna X según la transformación elegida para las fechas.
         if trans == "dia_semana":
-            prep = f'''df[{x_repr}] = pd.to_datetime(df[{x_repr}], errors="coerce")
+            prep = f'''df[{x_repr}] = pd.to_datetime(df[{x_repr}], errors="coerce", format="mixed")
 dias = {repr(_DIAS)}
-df["_grupo"] = df[{x_repr}].dt.dayofweek.map(lambda i: dias[i] if pd.notna(i) else None)
+df["_grupo"] = df[{x_repr}].dt.dayofweek.map(dict(enumerate(dias)))
 orden = dias
 '''
         elif trans == "mes":
-            prep = f'''df[{x_repr}] = pd.to_datetime(df[{x_repr}], errors="coerce")
+            prep = f'''df[{x_repr}] = pd.to_datetime(df[{x_repr}], errors="coerce", format="mixed")
 df["_grupo"] = df[{x_repr}].dt.to_period("M").astype(str)
 orden = sorted(df["_grupo"].dropna().unique())
 '''
         elif trans == "anio":
-            prep = f'''df[{x_repr}] = pd.to_datetime(df[{x_repr}], errors="coerce")
+            prep = f'''df[{x_repr}] = pd.to_datetime(df[{x_repr}], errors="coerce", format="mixed")
 df["_grupo"] = df[{x_repr}].dt.year
 orden = sorted(df["_grupo"].dropna().unique())
 '''
         else:
             if tipo == "linea":
-                prep = f'''df[{x_repr}] = pd.to_datetime(df[{x_repr}], errors="coerce")
+                prep = f'''df[{x_repr}] = pd.to_datetime(df[{x_repr}], errors="coerce", format="mixed")
 df["_grupo"] = df[{x_repr}]
 orden = sorted(df["_grupo"].dropna().unique())
 '''
@@ -445,6 +446,92 @@ plt.show()
 '''
 
 
+def generar_codigo_especial(perfil: str, roles: dict, nombre_archivo: str = "datos.csv") -> str | None:
+    """Devuelve código pandas/Matplotlib independiente que reproduce el gráfico especial del perfil.
+
+    Repite los mismos pasos que analisis.py y graficos_especiales: mapa de calor de
+    correlaciones (genérico), Pareto por categoría (comercial) o serie con media
+    móvil de 7 periodos (temporal). Devuelve None si el perfil no tiene gráfico
+    especial o le falta un rol obligatorio.
+    """
+    roles = roles or {}
+    archivo_repr = repr(str(nombre_archivo))
+    lector = "read_excel" if str(nombre_archivo).lower().endswith(".xlsx") else "read_csv"
+    encabezado = f'''import pandas as pd
+import matplotlib.pyplot as plt
+
+df = pd.{lector}({archivo_repr})
+'''
+    if perfil == "generico":
+        return encabezado + '''corr = df.select_dtypes(include=["integer", "floating"]).corr()
+fig, ax = plt.subplots(figsize=(8, 4.5))
+imagen = ax.imshow(corr, cmap="RdBu_r", vmin=-1, vmax=1, aspect="auto")
+ax.set_xticks(range(len(corr.columns)), labels=corr.columns, rotation=35, ha="right")
+ax.set_yticks(range(len(corr.index)), labels=corr.index)
+fig.colorbar(imagen, ax=ax, label="Correlación")
+ax.set_title("Mapa de calor de correlaciones")
+fig.tight_layout()
+plt.show()
+'''
+    if perfil == "comercial":
+        monto, categoria = roles.get("monto"), roles.get("categoria")
+        if not monto or not categoria:
+            return None
+        return encabezado + f'''tabla = df.groupby({categoria!r})[{monto!r}].sum().sort_values(ascending=False)
+acumulado = tabla.cumsum() / tabla.sum() * 100
+tabla, acumulado = tabla.head(15), acumulado.head(15)
+etiquetas = tabla.index.astype(str)
+
+fig, ax = plt.subplots(figsize=(8, 4.5))
+ax.bar(etiquetas, tabla.values, color="#2563EB")
+ax.set_xlabel("Categoría")
+ax.set_ylabel("Valor")
+ax.tick_params(axis="x", labelrotation=30)
+ax2 = ax.twinx()
+ax2.plot(etiquetas, acumulado.values, color="#F59E0B", marker="o")
+ax2.axhline(80, color="#EF4444", linestyle="--", linewidth=1)
+ax2.set_ylim(0, 105)
+ax2.set_ylabel("Porcentaje acumulado")
+ax.set_title("Análisis de Pareto por categoría")
+fig.tight_layout()
+plt.show()
+'''
+    if perfil == "temporal":
+        fecha, valor = roles.get("fecha"), roles.get("valor")
+        if not fecha or not valor:
+            return None
+        return encabezado + f'''datos = pd.DataFrame({{
+    "fecha": pd.to_datetime(df[{fecha!r}], errors="coerce", format="mixed"),
+    "valor": pd.to_numeric(df[{valor!r}], errors="coerce"),
+}}).dropna()
+
+# Periodo según la separación típica entre fechas: diario, semanal o mensual.
+dias = datos["fecha"].dt.normalize().drop_duplicates().sort_values()
+separacion = dias.diff().median()
+periodo = "D"
+if separacion >= pd.Timedelta(days=28):
+    periodo = "ME"
+elif separacion >= pd.Timedelta(days=7):
+    periodo = "W"
+
+valores = datos.resample(periodo, on="fecha")["valor"].mean()
+media_movil = valores.rolling(7, min_periods=1).mean()
+hay_dato = valores.notna()
+
+fig, ax = plt.subplots(figsize=(8, 4.5))
+ax.plot(valores.index[hay_dato], valores[hay_dato], color="#2563EB", label="Valor")
+ax.plot(media_movil.index[hay_dato], media_movil[hay_dato], color="#F59E0B", label="Media móvil")
+ax.set_xlabel("Fecha")
+ax.set_ylabel("Valor")
+ax.legend(frameon=False)
+ax.set_title("Serie temporal y media móvil")
+fig.autofmt_xdate()
+fig.tight_layout()
+plt.show()
+'''
+    return None
+
+
 # 5. Funciones para el informe en HTML:
 
 def _figura_a_base64(fig: Figure) -> str:
@@ -509,21 +596,120 @@ def generar_informe(
     origen = decision.get("origen", "usuario")
     justificacion = interpretacion.get("resumen") or decision.get("justificacion") or "Análisis sin IA."
 
-    # Seleccionamos los datos básicos de la ficha para mostrarlos como tarjetas.
-    metadatos = {k: ficha.get(k) for k in ("filas", "columnas", "duplicados") if k in ficha}
-    if "tipos" in ficha:
-        metadatos["Tipos de columna"] = ficha["tipos"]
-    if "nulos" in ficha:
-        metadatos["Valores nulos por columna"] = ficha["nulos"]
+    # Solo estos tres valores van en las tarjetas de resumen.
+    metadatos = {
+        clave: ficha.get(clave)
+        for clave in ("filas", "columnas", "duplicados")
+        if clave in ficha
+    }
 
-    # Cada métrica se convierte en una sección. Si es un DataFrame, se renderiza
-    # como tabla; si es un valor simple, como texto legible.
+    # Tipos, nulos y valores únicos se mostrarán juntos en una tabla.
+    tipos = ficha.get("tipos", {})
+    nulos = ficha.get("nulos", {})
+    unicos = ficha.get("unicos", {})
+
+    if not isinstance(tipos, Mapping):
+        tipos = {}
+    if not isinstance(nulos, Mapping):
+        nulos = {}
+    if not isinstance(unicos, Mapping):
+        unicos = {}
+
+    total_filas = int(ficha.get("filas", 0) or 0)
+    filas_tabla = []
+    total_nulos = 0
+    columnas_con_nulos = 0
+
+    for columna, tipo in tipos.items():
+        cantidad_nulos = int(nulos.get(columna, 0) or 0) 
+        cantidad_unicos = unicos.get(columna, "—")
+        
+        total_nulos += cantidad_nulos
+        columnas_con_nulos += cantidad_nulos > 0
+        
+        porcentaje_nulos = (
+            cantidad_nulos / total_filas * 100
+            if total_filas > 0 else 0
+        )
+        completitud = max(0, 100 - porcentaje_nulos)
+        clase_nulos = "nulos-alerta" if cantidad_nulos else "nulos-cero"
+
+        filas_tabla.append(
+            f"<tr>"
+            f"<td>{html.escape(str(columna))}</td>"
+            f"<td><span class='tipo-badge'>{html.escape(str(tipo))}</span></td>"
+            f"<td class='{clase_nulos}'>{cantidad_nulos} "
+            f"({porcentaje_nulos:.1f}%)</td>"
+            f"<td>{_valor_html(cantidad_unicos)}</td>"
+            f"<td><div class='barra-completitud'>"
+            f"<span style='width:{completitud:.1f}%'></span>"
+            f"</div>{completitud:.0f}%</td>"
+            f"</tr>"
+ )
+
+    total_celdas = total_filas * len(tipos)
+    porcentaje_completo = (
+        (total_celdas - total_nulos) / total_celdas * 100
+        if total_celdas > 0 else 0
+    )
+
+    resumen_calidad = (
+        f"{len(tipos)} columnas · {columnas_con_nulos} con valores nulos · "
+        f"{porcentaje_completo:.1f}% de celdas completas"
+    )
+
+    tabla_ficha_html = (
+        "<table class='ficha-tabla'>"
+        "<thead><tr>"
+        "<th>Columna</th><th>Tipo</th><th>Nulos</th>"
+        "<th>Valores únicos</th><th>Completitud</th>"
+        "</tr></thead>"
+        f"<tbody>{''.join(filas_tabla)}</tbody>"
+        "</table>"
+        if filas_tabla
+        else "<p class='muted'>No hay columnas para mostrar.</p>"
+    )
+
+    # Los valores simples se muestran en tarjetas.
+    # Las tablas y listas se mantienen en secciones de ancho completo.
+    tarjetas_metricas = []
     secciones_metricas = []
+
     for clave, valor in metricas.items():
-        # El informe se centra en las tablas pequeñas y cifras del perfil;
-        # DataFrames grandes se muestran en tablas HTML desplazables.
         titulo = html.escape(str(clave).replace("_", " ").capitalize())
-        secciones_metricas.append(f"<section><h3>{titulo}</h3>{_valor_html(valor)}</section>")
+
+        es_valor_complejo = isinstance(
+            valor, (pd.DataFrame, pd.Series, Mapping)
+        ) or (
+            isinstance(valor, Sequence)
+            and not isinstance(valor, (str, bytes, bytearray))
+        )
+
+        if es_valor_complejo:
+            secciones_metricas.append(
+                f"<section><h3>{titulo}</h3>{_valor_html(valor)}</section>"
+            )
+        else:
+            tarjetas_metricas.append(
+                f"<div class='kpi-card'>"
+                f"<span class='kpi-label'>{titulo}</span>"
+                f"<strong>{_valor_html(valor)}</strong>" 
+                f"</div>"
+            )
+
+    metricas_html = ""
+
+    if tarjetas_metricas:
+        metricas_html += (
+            f"<div class='tarjetas'>{''.join(tarjetas_metricas)}</div>"
+        )
+
+    metricas_html += "".join(secciones_metricas)
+
+    if not metricas_html:
+        metricas_html = (
+            "<p class='muted'>No hay métricas disponibles.</p>"
+        )
 
     # Cada Figure se serializa como PNG base64 y queda dentro del HTML exportado.
     # También se acepta (título, Figure) para que la interfaz pueda poner nombres.
@@ -541,40 +727,224 @@ def generar_informe(
             )
     # Estilos del informe: legible en pantalla y con reglas básicas para imprimirlo.
     css = """
-    :root { color-scheme: light; }
-    body { font-family: Arial, sans-serif; color: #172033; margin: 0 auto; max-width: 1050px; padding: 32px 24px; line-height: 1.5; }
-    h1, h2, h3 { color: #12305a; }
-    header { border-bottom: 3px solid #2563eb; margin-bottom: 24px; padding-bottom: 14px; }
-    .muted { color: #64748b; }
-    .tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-    .tarjeta, section { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; margin: 12px 0; }
-    .tabla { border-collapse: collapse; width: 100%; font-size: 0.9rem; display: block; overflow-x: auto; }
-    .tabla th { background: #eaf1ff; text-align: left; }
-    .tabla th, .tabla td { border-bottom: 1px solid #dbe3ee; padding: 7px 9px; }
-    figure { margin: 22px 0; page-break-inside: avoid; }
-    figure img { display: block; max-width: 100%; height: auto; margin-top: 8px; }
-    figcaption { font-weight: bold; }
-    dt { font-weight: bold; margin-top: 8px; } dd { margin-left: 0; }
-    @media print { body { max-width: none; padding: 10mm; } section, .tarjeta { break-inside: avoid; } }
+    :root { 
+        color-scheme: light; 
+    }
+
+    body { 
+        font-family: Arial, sans-serif; 
+        color: #172033; 
+        margin: 0 auto; 
+        max-width: 1050px; 
+        padding: 32px 24px; 
+        line-height: 1.5; 
+    }
+
+    h1, h2, h3 { 
+        color: #12305a; 
+    }
+
+    header { 
+        border-bottom: 3px solid #2563eb; 
+        margin-bottom: 24px; 
+        padding-bottom: 14px; 
+    }
+
+    .muted { 
+        color: #64748b; 
+    }
+
+    .tarjetas { 
+        display: grid; 
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px; 
+        margin: 16px 0 22px;
+    }
+
+    .kpi-card {
+        background: #ffffff;
+        border: 1px solid #dbe3ee;
+        border-radius: 12px;
+        padding: 16px 18px;
+    }
+
+    .kpi-label {
+        display: block;
+        color: #64748b;
+        font-size: 0.8rem;
+        margin-bottom: 5px;
+    }
+
+    .kpi-card strong {
+        color: #12305a;
+        font-size: 1.7rem;
+    }
+
+    .resumen-calidad {
+        background: #eff6ff;
+        border-left: 4px solid #2563eb;
+        border-radius: 6px;
+        margin: 16px 0;
+        padding: 11px 14px;
+    }
+
+    .tabla-wrap {
+        border: 1px solid #dbe3ee;
+        border-radius: 10px;
+        overflow-x: auto;
+    }
+
+    .ficha-tabla {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 0.9rem;
+    }
+
+    .ficha-tabla th {
+        background: #12305a;
+        color: #ffffff;
+        padding: 11px 13px;
+        text-align: left;
+    }
+
+    .ficha-tabla td {
+        border-bottom: 1px solid #e2e8f0;
+        padding: 10px 13px;
+    }
+
+    .ficha-tabla tbody tr:nth-child(even) {
+        background: #f8fafc;
+    }
+
+    .tipo-badge {
+        background: #eaf1ff;
+        border-radius: 999px;
+        color: #12305a;
+        padding: 3px 8px;
+    }
+
+    .nulos-cero {
+        color: #64748b;
+    }
+
+    .nulos-alerta {
+        color: #b45309;
+        font-weight: bold;
+    }
+
+    .barra-completitud {
+        background: #e2e8f0;
+        border-radius: 999px;
+        display: inline-block;
+        height: 7px;
+        margin-right: 7px;
+        overflow: hidden;
+        vertical-align: middle;
+        width: 65px;
+    }
+
+    .barra-completitud span {
+        background: #10b981;
+        display: block;
+        height: 100%;
+    }
+
+    section {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 14px;
+        margin: 12px 0;
+    }
+    
+    .tabla { 
+        border-collapse: collapse; 
+        width: 100%; 
+        font-size: 0.9rem; 
+        display: block; 
+        overflow-x: auto; 
+    }
+
+    .tabla th { 
+        background: #eaf1ff; 
+        text-align: left; 
+    }
+
+    .tabla th, .tabla td {
+        border-bottom: 1px solid #dbe3ee; 
+        padding: 7px 9px; 
+    }
+
+    figure { 
+        margin: 22px 0; 
+        page-break-inside: avoid; 
+    }
+
+    figure img { 
+        display: block; 
+        max-width: 100%; 
+        height: auto; 
+        margin-top: 8px; 
+    }
+
+    figcaption { 
+        font-weight: bold; 
+    }
+    
+    dt { 
+        font-weight: bold; 
+        margin-top: 8px; 
+    } 
+    
+    dd { 
+        margin-left: 0; 
+    }
+    
+    @media print { 
+        body { max-width: none; padding: 10mm; } 
+        section, .kpi-card { break-inside: avoid; } 
+    }
     """
     # Construimos los bloques finales del reporte y escapamos nombres/texto dinámico.
     cards = "".join(
-        f"<div class='tarjeta'><strong>{html.escape(str(k).capitalize())}</strong><br>{_valor_html(v)}</div>"
-        for k, v in metadatos.items()
+        f"<div class='kpi-card'>"
+        f"<span class='kpi-label'>{html.escape(str(clave).capitalize())}</span>"
+        f"<strong>{_valor_html(valor)}</strong>"
+        f"</div>"
+        for clave, valor in metadatos.items()
     ) or "<p class='muted'>No hay ficha técnica disponible.</p>"
     accion_html = _valor_html(acciones) if acciones else "<p class='muted'>No se registraron acciones de limpieza.</p>"
     idioma = html.escape(str(interpretacion.get("idioma", "es")))
     advertencias = _valor_html(interpretacion.get("advertencias", []))
+    hallazgos_html = "".join(
+        f"<li><strong>{html.escape(str(h.get('metrica', '')))}:</strong> {html.escape(str(h.get('texto', '')))}</li>"
+        for h in interpretacion.get("hallazgos", []) or []
+        if isinstance(h, Mapping)
+    )
+    supuestos = interpretacion.get("supuestos") or []
+    siguiente_paso = interpretacion.get("siguiente_paso") or ""
+    conclusiones_html = (
+        (f"<h3>Hallazgos</h3><ul>{hallazgos_html}</ul>" if hallazgos_html else "")
+        + (f"<h3>Supuestos</h3>{_valor_html(supuestos)}" if supuestos else "")
+        + (f"<h3>Siguiente paso</h3><p>{html.escape(str(siguiente_paso))}</p>" if siguiente_paso else "")
+    )
     return f"""<!DOCTYPE html>
+
+
+
 <html lang="{idioma}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Informe DataLizer · {html.escape(str(nombre))}</title><style>{css}</style></head><body>
 <header><h1>Informe DataLizer</h1><p><strong>Dataset:</strong> {html.escape(str(nombre))}</p>
 <p><strong>Perfil:</strong> {html.escape(str(perfil))} · <strong>Origen de la decisión:</strong> {html.escape(str(origen))}</p></header>
-<h2>Ficha técnica</h2><div class="tarjetas">{cards}</div>
+<h2>Ficha técnica</h2>
+<div class="tarjetas">{cards}</div>
+<div class="resumen-calidad">{resumen_calidad}</div>
+<div class="tabla-wrap">{tabla_ficha_html}</div>
 <h2>Interpretación</h2><p>{html.escape(str(justificacion))}</p>
+{conclusiones_html}
 {f'<h3>Advertencias</h3>{advertencias}' if interpretacion.get('advertencias') else ''}
 <h2>Acciones de limpieza</h2>{accion_html}
-<h2>Métricas del perfil</h2>{''.join(secciones_metricas) if secciones_metricas else '<p class="muted">No hay métricas disponibles.</p>'}
+<h2>Métricas del perfil</h2>{metricas_html}
 <h2>Gráficos</h2>{''.join(imagenes) if imagenes else '<p class="muted">No se generaron gráficos.</p>'}
 <footer class="muted"><p>Generado por DataLizer.</p></footer></body></html>"""
 

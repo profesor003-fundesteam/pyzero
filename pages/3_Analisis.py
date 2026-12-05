@@ -1,11 +1,14 @@
+import html
+
 import streamlit as st
 import pandas as pd
 from matplotlib.figure import Figure
 
-from datos import crear_ficha, detectar_tipos
+from datos import crear_ficha, detectar_tipos, nombre_descarga
 from analisis import PERFILES, calcular_perfil, estadisticas_descriptivas, graficos_perfil
 from graficos import (
     generar_codigo,
+    generar_codigo_especial,
     generar_informe,
     graficar,
     graficos_especiales,
@@ -120,6 +123,14 @@ if "df_trabajo" not in st.session_state or st.session_state["df_trabajo"] is Non
 
 df_trabajo = st.session_state["df_trabajo"]
 nombre = st.session_state.get("nombre_dataset", "Dataset")
+nombre_html = html.escape(str(nombre))
+# El código generado lee el CSV que se descarga en Preparación → «Filtrar y descargar»,
+# así reproduce los mismos datos limpios y filtrados que se ven en la app.
+archivo_codigo = f"{nombre_descarga(nombre)}.csv"
+AVISO_CODIGO = (
+    f"El código lee **{archivo_codigo}**: descárgalo en Preparación → «Filtrar y descargar» "
+    "y guárdalo junto al script."
+)
 contexto_usuario = st.session_state.get("contexto", "")
 acciones_limpieza = st.session_state.get("acciones", [])
 filtros_activos = st.session_state.get("filtros", {})
@@ -178,7 +189,7 @@ with st.container(key="lienzo_analisis"):
                     border-radius: 999px;
                     font-size: 0.78rem;
                 ">DATASET ANALIZADO</span>
-                <strong style="color: #111111;">{nombre}</strong>
+                <strong style="color: #111111;">{nombre_html}</strong>
                 <span>•</span>
                 <span>{df_trabajo.shape[0]:,} filas × {df_trabajo.shape[1]} columnas</span>
                 <span>•</span>
@@ -564,6 +575,8 @@ with st.container(key="lienzo_analisis"):
                         decision_ia = proponer_perfil(cliente_ia, ficha_trabajo, contexto_usuario)
                     st.session_state["decision"] = decision_ia
                     st.session_state["interpretacion"] = None
+                    for clave_rol in [k for k in st.session_state if str(k).startswith("sel_rol_")]:
+                        del st.session_state[clave_rol]
                     st.rerun()
 
             opciones_perfil = list(PERFILES.keys())
@@ -590,7 +603,11 @@ with st.container(key="lienzo_analisis"):
                     with cols_roles[idx]:
                         etiqueta_req = "Obligatorio" if meta_rol["obligatorio"] else "Opcional"
                         tipo_esperado = meta_rol["tipo"]
-                        candidatas = [c for c, t in tipos_trabajo.items() if t == tipo_esperado] or cols_todas
+                        candidatas = [c for c, t in tipos_trabajo.items() if t == tipo_esperado]
+                        if not candidatas and meta_rol["obligatorio"]:
+                            st.markdown(f"**{nombre_rol}** ({etiqueta_req})")
+                            st.caption(f"No hay columnas de tipo «{tipo_esperado}». Este perfil no aplica a este dataset.")
+                            continue
                         opciones_col = candidatas if meta_rol["obligatorio"] else ["(Ninguna)"] + candidatas
                         valor_def = roles_previos.get(nombre_rol)
                         idx_col = opciones_col.index(valor_def) if valor_def in opciones_col else 0
@@ -617,6 +634,22 @@ with st.container(key="lienzo_analisis"):
             }
             if perfil_elegido != perfil_previo:
                 st.rerun()
+
+            # Si cambian el perfil, los roles o los datos, la interpretación anterior ya no aplica.
+            firma_actual = repr((
+                perfil_elegido,
+                sorted(roles_confirmados.items()),
+                df_trabajo.shape,
+                filtros_activos,
+                len(acciones_limpieza),
+            ))
+            if (
+                st.session_state.get("interpretacion") is not None
+                and st.session_state.get("firma_interpretacion") != firma_actual
+            ):
+                st.session_state["interpretacion"] = None
+                st.session_state["error_interp_ia"] = None
+                st.info("Cambiaste el perfil, los roles o los datos: vuelve a pulsar «Explicar métricas» en Conclusiones.")
 
             if decision_actual.get("justificacion"):
                 st.caption(f"**Motivo:** {decision_actual['justificacion']}")
@@ -773,7 +806,8 @@ with st.container(key="lienzo_analisis"):
                                     titulo_p = espec_p.get("titulo") or f"Gráfico {inicio + idx_col + 1}"
                                     figuras_perfil.append((titulo_p, fig_p))
                                     with st.expander("Ver código fuente"):
-                                        st.code(generar_codigo(espec_p, nombre), language="python")
+                                        st.caption(AVISO_CODIGO)
+                                        st.code(generar_codigo(espec_p, archivo_codigo), language="python")
                                 except ValueError as err:
                                     st.warning(str(err))
 
@@ -782,24 +816,18 @@ with st.container(key="lienzo_analisis"):
                 if figs_esp:
                     st.markdown("<div style='margin-top: 0.75rem;'></div>", unsafe_allow_html=True)
                     cols_esp = st.columns(len(figs_esp), gap="large")
-                    roles_str = ", ".join(f"'{k}': '{v}'" for k, v in roles_confirmados.items())
-                    codigo_esp = (
-                        f"import pandas as pd\n"
-                        f"from analisis import calcular_perfil\n"
-                        f"from graficos import graficos_especiales\n\n"
-                        f"df = pd.read_csv('{nombre}')\n"
-                        f"metricas = calcular_perfil(df, '{perfil_elegido}', {{{roles_str}}})\n"
-                        f"figuras = graficos_especiales('{perfil_elegido}', metricas)\n"
-                        f"figuras[0].savefig('grafico_especial_{perfil_elegido}.png', dpi=150, bbox_inches='tight')"
-                    )
+                    codigo_esp = generar_codigo_especial(perfil_elegido, roles_confirmados, archivo_codigo)
                     for idx_esp, fig_e in enumerate(figs_esp):
                         with cols_esp[idx_esp]:
                             st.pyplot(fig_e)
                             figuras_perfil.append((f"Visualización especializada ({perfil_elegido})", fig_e))
-                            with st.expander("Ver código fuente"):
-                                st.code(codigo_esp, language="python")
+                            if codigo_esp:
+                                with st.expander("Ver código fuente"):
+                                    st.caption(AVISO_CODIGO)
+                                    st.code(codigo_esp, language="python")
 
             st.session_state["figuras"] = figuras_perfil
+            figuras_pedidas: list[tuple[str, Figure]] = []
 
         # Tarjeta 2: Sugerencias de la IA + Selector manual + Código reproducible
         with st.container(key="caja_selector_manual"):
@@ -845,10 +873,10 @@ with st.container(key="lienzo_analisis"):
                                         letter-spacing: 0.03em;
                                     ">SUGERENCIA IA · {tipo_badge}</span>
                                     <h4 style="margin: 0.65rem 0 0.4rem 0; font-size: 1.1rem; font-weight: 800; color: #111111; line-height: 1.25;">
-                                        {espec_s['titulo']}
+                                        {html.escape(str(espec_s.get('titulo', '')))}
                                     </h4>
                                     <p style="margin: 0; font-size: 0.85rem; color: #64748B; font-weight: 500; line-height: 1.45;">
-                                        {sug['motivo']}
+                                        {html.escape(str(sug.get('motivo', '')))}
                                     </p>
                                 </div>
                                 """,
@@ -938,10 +966,11 @@ with st.container(key="lienzo_analisis"):
                         fig_custom = graficar(df_trabajo, espec_activa)
                         st.pyplot(fig_custom)
                         titulo_custom = espec_activa.get("titulo") or "Gráfico personalizado"
-                        st.session_state["figuras_pedidas"] = [(titulo_custom, fig_custom)]
+                        figuras_pedidas.append((titulo_custom, fig_custom))
 
                         with st.expander("Ver código fuente", expanded=True):
-                            st.code(generar_codigo(espec_activa, nombre), language="python")
+                            st.caption(AVISO_CODIGO)
+                            st.code(generar_codigo(espec_activa, archivo_codigo), language="python")
                     except ValueError as err:
                         st.error(f"No se pudo generar el gráfico: {err}")
 
@@ -985,7 +1014,7 @@ with st.container(key="lienzo_analisis"):
 
             if "chat_analisis" not in st.session_state or not st.session_state["chat_analisis"]:
                 saludo_inicial = (
-                    f"Dataset activo: <strong>{nombre}</strong> ({df_trabajo.shape[0]:,} filas × {df_trabajo.shape[1]} columnas). "
+                    f"Dataset activo: <strong>{nombre_html}</strong> ({df_trabajo.shape[0]:,} filas × {df_trabajo.shape[1]} columnas). "
                     f"Describe el gráfico que necesitas y se traducirá al catálogo de visualización."
                 )
                 st.session_state["chat_analisis"] = [{"role": "assistant", "content": saludo_inicial}]
@@ -1059,7 +1088,7 @@ with st.container(key="lienzo_analisis"):
 
             if enviado and pedido_usuario.strip():
                 texto_limpio = pedido_usuario.strip()
-                st.session_state["chat_analisis"].append({"role": "user", "content": texto_limpio})
+                st.session_state["chat_analisis"].append({"role": "user", "content": html.escape(texto_limpio)})
 
                 cliente_ia = crear_cliente(clave_api)
                 if cliente_ia is None:
@@ -1081,13 +1110,13 @@ with st.container(key="lienzo_analisis"):
                         errores_validacion = validar_especificacion(espec_chat, tipos_trabajo)
                         if errores_validacion:
                             st.session_state["espec_chat"] = None
-                            respuesta_ia = f"La propuesta no es compatible con los tipos de columna: {errores_validacion[0]}"
+                            respuesta_ia = f"La propuesta no es compatible con los tipos de columna: {html.escape(errores_validacion[0])}"
                         else:
                             st.session_state["espec_chat"] = espec_chat
-                            respuesta_ia = f"Gráfico generado: <strong>{espec_chat.get('titulo', texto_limpio)}</strong>. Se muestra debajo con su código reproducible."
+                            respuesta_ia = f"Gráfico generado: <strong>{html.escape(str(espec_chat.get('titulo') or texto_limpio))}</strong>. Se muestra debajo con su código reproducible."
                     else:
                         st.session_state["espec_chat"] = None
-                        respuesta_ia = traduccion.get("aclaracion") or "Necesito un poco más de detalle sobre qué columnas deseas graficar."
+                        respuesta_ia = html.escape(traduccion.get("aclaracion") or "") or "Necesito un poco más de detalle sobre qué columnas deseas graficar."
 
                 st.session_state["chat_analisis"].append({"role": "assistant", "content": respuesta_ia})
                 st.rerun()
@@ -1103,12 +1132,15 @@ with st.container(key="lienzo_analisis"):
                         fig_chat = graficar(df_trabajo, espec_desde_chat)
                         st.pyplot(fig_chat)
                         titulo_chat = espec_desde_chat.get("titulo") or "Gráfico solicitado"
-                        st.session_state["figuras_pedidas"] = [(titulo_chat, fig_chat)]
+                        figuras_pedidas.append((titulo_chat, fig_chat))
                         with st.expander("Ver código fuente", expanded=True):
-                            st.code(generar_codigo(espec_desde_chat, nombre), language="python")
+                            st.caption(AVISO_CODIGO)
+                            st.code(generar_codigo(espec_desde_chat, archivo_codigo), language="python")
                     except ValueError as err:
                         st.error(f"No se pudo dibujar el gráfico: {err}")
 
+
+    st.session_state["figuras_pedidas"] = figuras_pedidas
 
     # --- PESTAÑA 3: CONCLUSIONES E INFORME ---
     with tab_cierre:
@@ -1137,6 +1169,7 @@ with st.container(key="lienzo_analisis"):
 
             with col_i_btn:
                 if st.button("Explicar métricas", key="btn_explicar_metricas", use_container_width=True):
+                    st.session_state["firma_interpretacion"] = firma_actual
                     clave = st.session_state.get("clave_api", "").strip()
                     if not clave:
                         st.session_state["interpretacion"] = _resumen_metricas_sin_ia(
@@ -1153,7 +1186,7 @@ with st.container(key="lienzo_analisis"):
                                 cliente_ia = crear_cliente(clave)
                                 resultado_ia = interpretar(
                                     cliente_ia,
-                                    decision_actual,
+                                    st.session_state["decision"],
                                     metricas,
                                     acciones_limpieza,
                                     idioma_ia,
@@ -1181,7 +1214,7 @@ with st.container(key="lienzo_analisis"):
 
                 items_hallazgos = "".join(
                     f'<li style="margin-bottom: 0.45rem; color: #374151; line-height: 1.55;">'
-                    f'<strong style="color: #111111;">{h.get("metrica", "Métrica")}:</strong> {h.get("texto", "")}'
+                    f'<strong style="color: #111111;">{html.escape(str(h.get("metrica", "Métrica")))}:</strong> {html.escape(str(h.get("texto", "")))}'
                     f"</li>"
                     for h in hallazgos
                 )
@@ -1195,13 +1228,13 @@ with st.container(key="lienzo_analisis"):
                 )
 
                 items_adv = "".join(
-                    f'<li style="margin-bottom: 0.4rem; color: #374151; line-height: 1.55;">{adv}</li>'
+                    f'<li style="margin-bottom: 0.4rem; color: #374151; line-height: 1.55;">{html.escape(str(adv))}</li>'
                     for adv in advertencias
                 )
                 if siguiente:
                     items_adv += (
                         f'<li style="margin-bottom: 0.2rem; color: #111111; line-height: 1.55;">'
-                        f"<strong>Siguiente paso:</strong> {siguiente}</li>"
+                        f"<strong>Siguiente paso:</strong> {html.escape(str(siguiente))}</li>"
                     )
 
                 seccion_consideraciones = (
@@ -1219,12 +1252,12 @@ with st.container(key="lienzo_analisis"):
                     '<div style="display: flex; justify-content: space-between; align-items: center; '
                     'padding-bottom: 0.85rem; margin-bottom: 1.1rem; border-bottom: 1px solid #ECECEC;">'
                     '<span style="font-size: 0.84rem; font-weight: 600; color: #111111;">Análisis ejecutivo ▾</span>'
-                    f'<span style="font-size: 0.78rem; color: #64748B;">{nombre}</span>'
+                    f'<span style="font-size: 0.78rem; color: #64748B;">{nombre_html}</span>'
                     "</div>"
                     '<div style="display: flex; justify-content: flex-end; margin-bottom: 1rem;">'
                     '<div style="background-color: #ECECEC; color: #111111; border-radius: 18px; '
                     'padding: 0.6rem 1.05rem; font-size: 0.9rem; font-weight: 500;">'
-                    f"Explica los resultados principales de {nombre}"
+                    f"Explica los resultados principales de {nombre_html}"
                     "</div>"
                     "</div>"
                     '<div style="display: flex; flex-direction: column; gap: 5px; margin-bottom: 1rem; '
@@ -1232,13 +1265,13 @@ with st.container(key="lienzo_analisis"):
                     f"<div>✦ Analizado sobre <strong>{len(df_trabajo):,} registros</strong> · Perfil <strong>{perfil_elegido}</strong> &rsaquo;</div>"
                     f"<div>⌕ {len(cols_numericas)} variables numéricas y {len(cols_categoricas)} categóricas evaluadas &rsaquo;</div>"
                     "</div>"
-                    f'<p style="margin: 0; font-size: 0.95rem; color: #111111; line-height: 1.65;">{interp.get("resumen", "")}</p>'
+                    f'<p style="margin: 0; font-size: 0.95rem; color: #111111; line-height: 1.65;">{html.escape(str(interp.get("resumen", "")))}</p>'
                     f"{seccion_hallazgos}"
                     f"{seccion_consideraciones}"
                     '<div style="margin-top: 1.25rem; padding: 0.65rem 0.95rem; background-color: #ffffff; '
                     'border: 1px solid #E5E7EB; border-radius: 14px; display: flex; justify-content: space-between; '
                     'align-items: center; font-size: 0.8rem; color: #64748B;">'
-                    f'<span>@ Contexto activo: <strong style="color: #111111;">{nombre}</strong> ({df_trabajo.shape[0]:,} × {df_trabajo.shape[1]})</span>'
+                    f'<span>@ Contexto activo: <strong style="color: #111111;">{nombre_html}</strong> ({df_trabajo.shape[0]:,} × {df_trabajo.shape[1]})</span>'
                     '<span>Listo para exportar en HTML</span>'
                     "</div>"
                     "</div>"
@@ -1250,11 +1283,11 @@ with st.container(key="lienzo_analisis"):
                     '<div style="display: flex; justify-content: space-between; align-items: center; '
                     'padding-bottom: 0.85rem; margin-bottom: 1rem; border-bottom: 1px solid #ECECEC;">'
                     '<span style="font-size: 0.84rem; font-weight: 600; color: #111111;">Análisis ejecutivo ▾</span>'
-                    f'<span style="font-size: 0.78rem; color: #64748B;">{nombre}</span>'
+                    f'<span style="font-size: 0.78rem; color: #64748B;">{nombre_html}</span>'
                     "</div>"
                     '<p style="margin: 0; font-size: 0.92rem; color: #64748B; line-height: 1.6;">'
                     f'Presiona <strong style="color: #111111;">Explicar métricas</strong> para generar la interpretación completa de '
-                    f'<strong style="color: #111111;">{nombre}</strong> ({len(df_trabajo):,} registros) con hallazgos numerados y recomendaciones.'
+                    f'<strong style="color: #111111;">{nombre_html}</strong> ({len(df_trabajo):,} registros) con hallazgos numerados y recomendaciones.'
                     "</p>"
                     "</div>"
                 )
@@ -1300,7 +1333,7 @@ with st.container(key="lienzo_analisis"):
             html_reporte = generar_informe(
                 nombre=nombre,
                 ficha=ficha_trabajo,
-                decision=decision_actual,
+                decision=st.session_state["decision"],
                 metricas=metricas,
                 acciones=acciones_limpieza,
                 figuras=todas_figuras,
@@ -1319,4 +1352,4 @@ with st.container(key="lienzo_analisis"):
                     file_name="informe_datalizer.html",
                     mime="text/html",
                     use_container_width=True,
-                )
+                )
