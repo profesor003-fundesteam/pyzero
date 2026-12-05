@@ -2,17 +2,19 @@
 
 <div align="center">
 
-  <img src="assets/logo_datalizer.png" alt="Logo DataLizer" width="120" />
-
+<picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo_datalizer_oscuro.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/logo_datalizer_claro.png">
+    <img src="assets/logo_datalizer_claro.png" alt="Logo DataLizer" width="120" />
+  </picture>
   # DataLizer
 
   **Asistente de preparación y análisis de datasets con perfiles de dominio e IA**  
   *Proyecto de Python · Samsung Innovation Campus 2026 · Equipo Py:Zero*
 
 <p>
-
   <a href="https://pyzero.streamlit.app/">
-    <img src="https://img.shields.io/badge/Probar_DataLizer-Streamlit-FA8072?style=for-the-badge&logo=streamlit&logoColor=white&labelColor=262730" alt="Probar DataLizer en Streamlit" />
+    <img src="https://img.shields.io/badge/Probar_DataLizer-Streamlit-5145CE?style=for-the-badge&logo=streamlit&logoColor=white&labelColor=1F2350" alt="Probar DataLizer en Streamlit" />
   </a>
 </p>
 
@@ -57,13 +59,13 @@ Desde una interfaz guiada, perfila y limpia los datos de forma automática y reg
 
 ## Vista previa
 
-<!-- TODO (rediseño): agregar assets/captura_inicio.png con la paleta final y quitar este comentario.
+
 <div align="center">
   <img src="assets/pantalla_inicio.png" alt="Pantalla de inicio de DataLizer" width="85%" />
   <br />
   <sub><i>Galería de datasets de prueba y carga de archivos CSV/Excel en DataLizer.</i></sub>
 </div>
--->
+
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>
 
@@ -101,13 +103,13 @@ Analizar datos todavía exige saber programar o dominar herramientas complejas:
 Principales tecnologías y librerías utilizadas para construir DataLizer:
 
 <p>
-  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.13-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.13" /></a>
-  <a href="https://streamlit.io/"><img src="https://img.shields.io/badge/Streamlit-1.67.0-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white" alt="Streamlit 1.67.0" /></a>
-  <a href="https://pandas.pydata.org/"><img src="https://img.shields.io/badge/Pandas-3.1.1-150458?style=for-the-badge&logo=pandas&logoColor=white" alt="Pandas 3.1.1" /></a>
-  <a href="https://numpy.org/"><img src="https://img.shields.io/badge/NumPy-2.5.5-013243?style=for-the-badge&logo=numpy&logoColor=white" alt="NumPy 2.5.5" /></a>
-  <a href="https://matplotlib.org/"><img src="https://img.shields.io/badge/Matplotlib-3.11.2-11557C?style=for-the-badge&logo=python&logoColor=white" alt="Matplotlib 3.11.2" /></a>
-  <a href="https://ai.google.dev/"><img src="https://img.shields.io/badge/google--genai-3.3.0-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white" alt="google-genai 3.3.0" /></a>
-  <a href="https://docs.pytest.org/"><img src="https://img.shields.io/badge/Pytest-9.2.0-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white" alt="Pytest 9.2.0" /></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.13-5145CE?style=for-the-badge&logo=python&logoColor=white&labelColor=1F2350" alt="Python 3.13" /></a>
+  <a href="https://streamlit.io/"><img src="https://img.shields.io/badge/Streamlit-1.67.0-0D9488?style=for-the-badge&logo=streamlit&logoColor=white&labelColor=1F2350" alt="Streamlit 1.67.0" /></a>
+  <a href="https://pandas.pydata.org/"><img src="https://img.shields.io/badge/Pandas-3.1.1-0D9488?style=for-the-badge&logo=pandas&logoColor=white&labelColor=1F2350" alt="Pandas 3.1.1" /></a>
+  <a href="https://numpy.org/"><img src="https://img.shields.io/badge/NumPy-2.5.5-0D9488?style=for-the-badge&logo=numpy&logoColor=white&labelColor=1F2350" alt="NumPy 2.5.5" /></a>
+  <a href="https://matplotlib.org/"><img src="https://img.shields.io/badge/Matplotlib-3.11.2-0D9488?style=for-the-badge&logo=python&logoColor=white&labelColor=1F2350" alt="Matplotlib 3.11.2" /></a>
+  <a href="https://ai.google.dev/"><img src="https://img.shields.io/badge/google--genai-3.3.0-5145CE?style=for-the-badge&logo=googlegemini&logoColor=white&labelColor=1F2350" alt="google-genai 3.3.0" /></a>
+  <a href="https://docs.pytest.org/"><img src="https://img.shields.io/badge/Pytest-9.2.0-212B45?style=for-the-badge&logo=pytest&logoColor=white&labelColor=1F2350" alt="Pytest 9.2.0" /></a>
 </p>
 
 ---
@@ -161,7 +163,7 @@ streamlit run streamlit_app.py
 
 ## Resultado
 
-- **Flujo completo sin código:** Aplicación web funcional en tres etapas guiadas (**Inicio → Preparación → Análisis**) que lleva a una pyme o analista junior desde datos crudos hasta conclusiones respaldadas por métricas reales.
+- **Flujo completo sin código y visual adaptable:** Aplicación web funcional en tres etapas guiadas (**Inicio → Preparación → Análisis**) con tema claro y oscuro sincronizado en toda la interfaz, llevando a una pyme o analista junior desde datos crudos hasta conclusiones respaldadas por métricas reales.
 - **Aprendizaje y auditabilidad:** Cada gráfico incluye el código `pandas`/`Matplotlib` que lo reproduce a partir del CSV limpio que se descarga en Preparación, y cada limpieza queda registrada sin alterar los datos originales.
 - **Hoja de ruta:** Proyectada hacia integración directa con sistemas centrales de pymes (ventas, inventario, facturación), control de acceso por roles (IAM), perfil financiero dedicado y modelo freemium.
 
@@ -170,7 +172,7 @@ streamlit run streamlit_app.py
 ### Equipo Py: Zero
 
 <a href="https://github.com/profesor003-fundesteam/pyzero/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=profesor003-fundesteam/pyzero&v2" alt="Contribuidores de DataLizer" />
+  <img src="https://contrib.rocks/image?repo=profesor003-fundesteam/pyzero&v3" alt="Contribuidores de DataLizer" />
 </a>
 
 ## Aporte de cada rol
@@ -271,5 +273,6 @@ Formato: `fecha · decisión · motivo · quién decidió`
 - `04/12/2026` · Un rol solo acepta columnas de su tipo; si no hay ninguna, el perfil no aplica · Evita métricas sin sentido (por ejemplo, una fecha como categoría) · Noel
 - `04/12/2026` · La clave de Gemini se valida con `ia.verificar_clave` (consulta el modelo, sin generar texto) · La validación anterior dependía de la confianza del modelo y gastaba cuota · Noel
 - `03/12/2026` · Si la licencia Apache 2.0 de la copia `faresashraf1001` no se puede respaldar, el dataset de supermercado se reemplaza por uno comercial con licencia CC0 · La copia podría no ser la fuente original · Noel
-- `04/12/2026` · Desplegar la aplicación en Streamlit Community Cloud (`https://pyzero.streamlit.app/`) y actualizar el `README.md` con el enlace y versiones del stack · Tener la app pública disponible para la entrega y documentar el entorno final · Grace Solís y equipo
+- `04/12/2026` · Desplegar la aplicación en Streamlit Community Cloud (`https://pyzero.streamlit.app/`) y actualizar el `README.md` con el enlace y versiones del stack · Tener la app pública disponible para la entrega y documentar el entorno final · Grace y equipo
+- `04/12/2026· Implementar tema claro y oscuro sincronizado con variables CSS y persistente entre páginas · Mejorar legibilidad y comodidad visual · Grace
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>
