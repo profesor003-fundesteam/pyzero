@@ -1,7 +1,7 @@
+import base64
 import html
 
 import streamlit as st
-import pandas as pd
 
 from ia import verificar_clave
 
@@ -12,10 +12,17 @@ def _verificar_clave_gemini(clave: str) -> bool:
     return verificar_clave(clave)
 
 
+@st.cache_data(show_spinner=False)
+def _logo_base64(ruta: str) -> str:
+    """Lee el logo PNG y lo codifica en base64 para incrustarlo en el HTML de la barra lateral."""
+    with open(ruta, "rb") as archivo:
+        return base64.b64encode(archivo.read()).decode("ascii")
+
+
 # Configuración global de la ventana; debe ejecutarse antes que cualquier otro comando de Streamlit
 st.set_page_config(
     page_title="DataLizer. Limpia, explora y visualiza datos",
-    page_icon="assets/logo_datalizer_claro_512.png",
+    page_icon="assets/favicon_datalizer_512.png",
     layout="wide",
 )
 
@@ -24,17 +31,62 @@ if "tema_persistente" not in st.session_state:
     tema_sistema = getattr(getattr(st.context, "theme", None), "type", None) or "light"
     st.session_state["tema_persistente"] = tema_sistema == "dark"
 
+# El interruptor guarda su valor directamente en "tema_persistente" mediante key;
+# pasarle value= hacía que Streamlit lo recreara y se perdiera uno de cada dos clics
 with st.container(key="barra_tema_global"):
-    estado_toggle = st.toggle(
-        "Tema",
-        value=st.session_state["tema_persistente"],
-        label_visibility="collapsed",
-    )
+    st.toggle("Tema", key="tema_persistente", label_visibility="collapsed")
 
-st.session_state["tema_persistente"] = bool(estado_toggle)
-es_oscuro = st.session_state["tema_persistente"]
+es_oscuro = bool(st.session_state["tema_persistente"])
 st.session_state["tema_activo"] = "dark" if es_oscuro else "light"
-ruta_logo = "assets/logo_datalizer_oscuro.png" if es_oscuro else "assets/logo_datalizer_claro.png"
+# El encabezado de la barra lateral usa --dl-hero (azul oscuro en ambos temas), por eso
+# siempre se usa la versión oscura del logo horizontal, que mantiene buen contraste sobre ese fondo
+ruta_logo = "assets/logo_datalizer_horizontal_oscuro.png"
+
+# Sincroniza el tema nativo de Streamlit (inputs, menús, tablas) con el interruptor propio:
+# si no coinciden, pulsa en segundo plano la opción Light/Dark del menú ⋮ de Streamlit.
+# El selector nativo se oculta para que el interruptor sea el único control de tema.
+tema_nativo = "Dark" if es_oscuro else "Light"
+st.html(
+    f"""
+    <style>
+    [data-testid="stThemeSwitcher"] {{ display: none !important; }}
+    body.dl-sincronizando [data-testid="stMainMenuPopover"] {{ visibility: hidden !important; }}
+    </style>
+    <script>
+    (async () => {{
+        const deseado = "{tema_nativo.lower()}";
+        const app = document.querySelector(".stApp");
+        if (!app || getComputedStyle(app).colorScheme === deseado) return;
+        const esperar = async (selector) => {{
+            for (let i = 0; i < 40; i++) {{
+                const elemento = document.querySelector(selector);
+                if (elemento) return elemento;
+                await new Promise((r) => setTimeout(r, 50));
+            }}
+            return null;
+        }};
+        const menu = await esperar('[data-testid="stMainMenuButton"]');
+        if (!menu) return;
+        document.body.classList.add("dl-sincronizando");
+        try {{
+            menu.click();
+            const opcion = await esperar('[data-testid="stMainMenuItem-theme-{tema_nativo}"]');
+            if (opcion) opcion.click();
+            const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
+            for (let i = 0; i < 10; i++) {{
+                await pausa(100);
+                const ventana = document.querySelector('[data-testid="stMainMenuPopover"]');
+                if (!ventana) break;
+                ventana.dispatchEvent(new KeyboardEvent("keydown", {{ key: "Escape", code: "Escape", bubbles: true }}));
+            }}
+        }} finally {{
+            document.body.classList.remove("dl-sincronizando");
+        }}
+    }})();
+    </script>
+    """,
+    unsafe_allow_javascript=True,
+)
 
 # Definición central de la Paleta C (Índigo + Teal) para modo claro y oscuro
 
@@ -335,15 +387,13 @@ def barra_lateral() -> None:
             unsafe_allow_html=True,
         )
 
-        # Encabezado en la barra con logo pequeño de 22px
+        # Encabezado en la barra con el logo horizontal
         with st.container():
             st.markdown(
-                """
+                f"""
                 <div style="background-color: var(--dl-hero); border: 1px solid var(--dl-borde); border-radius: 14px; padding: 1.1rem 1rem; margin-bottom: 1rem;">
                     <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.35rem;">
-                        <div style="display: flex; align-items: center; gap: 0.45rem;">
-                            <span style="font-size: 1.35rem; font-weight: 700; color: var(--dl-hero-texto); letter-spacing: -0.02em;">DataLizer</span>
-                        </div>
+                        <img src="data:image/png;base64,{_logo_base64(ruta_logo)}" alt="DataLizer" style="height: 30px; width: auto;">
                         <span style="background-color: var(--dl-chip); color: var(--dl-chip-texto); font-size: 0.68rem; font-weight: 700; padding: 0.15rem 0.55rem; border-radius: 999px;">PY:ZERO</span>
                     </div>
                     <p style="margin: 0; font-size: 0.82rem; color: var(--dl-hero-texto-sec); line-height: 1.35;">
@@ -360,21 +410,22 @@ def barra_lateral() -> None:
         st.page_link(pg_analisis, label="Análisis", icon=":material/analytics:")
         st.divider()
 
-        # Bloque de credenciales de Gemini e idioma de salida para los módulos de IA
+        # Bloque de credenciales de Gemini e idioma de salida para los módulos de IA.
+        # Los widgets guardan su valor con key (clave_api, idioma_ia); usar value= o index=
+        # hacía que Streamlit los recreara y se perdiera uno de cada dos cambios
         with st.container(key="caja_ia_sidebar"):
             clave_ingresada = st.text_input(
                 "Clave API de Gemini",
-                value=st.session_state.get("clave_api", ""),
+                key="clave_api",
                 type="password",
                 help="Opcional. Sin clave funciona todo el modo manual.",
             )
-            st.session_state["clave_api"] = clave_ingresada
 
-            st.session_state["idioma_ia"] = st.selectbox(
+            st.selectbox(
                 "Idioma de salida (IA e informe)",
                 options=["es", "en"],
                 format_func=lambda x: "Español" if x == "es" else "English",
-                index=0 if st.session_state.get("idioma_ia", "es") == "es" else 1,
+                key="idioma_ia",
             )
 
             if clave_ingresada and clave_ingresada.strip():
@@ -457,14 +508,12 @@ def barra_lateral() -> None:
         st.markdown(html_estado, unsafe_allow_html=True)
 
         # Limpia datos del análisis actual conservando la clave API y el idioma elegidos
-        if st.button("Reiniciar análisis", key="btn_reiniciar_sesion", use_container_width=True):
-            clave_guardada = st.session_state.get("clave_api", "")
-            idioma_guardado = st.session_state.get("idioma_ia", "es")
-            tema_guardado = st.session_state.get("tema_persistente", False)
-            st.session_state.clear()
-            st.session_state["clave_api"] = clave_guardada
-            st.session_state["idioma_ia"] = idioma_guardado
-            st.session_state["tema_persistente"] = tema_guardado
+        if st.button("Reiniciar análisis", key="btn_reiniciar_sesion", width="stretch"):
+            # Se conserva tema_persistente sin reescribirlo: es la key del interruptor ya dibujado
+            conservar = {"clave_api", "idioma_ia", "tema_persistente"}
+            for clave_estado in list(st.session_state.keys()):
+                if clave_estado not in conservar:
+                    del st.session_state[clave_estado]
             st.switch_page(pg_inicio)
 
         st.divider()
