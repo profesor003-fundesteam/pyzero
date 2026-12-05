@@ -8,7 +8,7 @@ st.markdown(
     """
     <style>
     [data-testid="stAppViewContainer"] {
-        background: linear-gradient(135deg, #f5f5f5 70%, #e3b09a 100%);
+        background: linear-gradient(135deg, var(--dl-fondo) 70%, var(--dl-degradado) 100%);
     }
     [data-testid="stHeader"] {
         background: transparent;
@@ -54,8 +54,8 @@ def tarjeta_dataset(
     titulo: str,
     descripcion: str,
     key: str,
-    color: str = "#ffffff",
-    color_desc: str = "#64748B",
+    color: str = "var(--dl-superficie)",
+    color_desc: str = "var(--dl-texto-sec)",
 ) -> bool:
     """
     Dibuja una tarjeta de la galería de ejemplos y devuelve True si se presiona su botón.
@@ -66,7 +66,7 @@ def tarjeta_dataset(
         <style>
         .st-key-{key} {{
             background-color: {color};
-            border: 1px solid #DCDFE4;
+            border: 1px solid var(--dl-borde);
             border-radius: 18px;
             padding: 1.35rem;
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
@@ -80,7 +80,7 @@ def tarjeta_dataset(
             f"""
             <div style="margin-bottom: 0.9rem;">
                 <div style="height: 46px; display: flex; align-items: flex-start; margin-bottom: 0.55rem;">
-                    <div style="font-size: 1.08rem; font-weight: 700; color: #111111; line-height: 1.25;">
+                    <div style="font-size: 1.08rem; font-weight: 700; color: var(--dl-texto); line-height: 1.25;">
                         {titulo}
                     </div>
                 </div>
@@ -101,18 +101,25 @@ def tarjeta_dataset(
 
 # ---- SECCIÓN 1: LOGO Y TÍTULO ----
 
+tema_actual = st.session_state.get("tema_activo") or getattr(getattr(st.context, "theme", None), "type", None) or "light"
+logo_inicio = (
+    "assets/logo_datalizer_oscuro.svg"
+    if tema_actual == "dark"
+    else "assets/logo_datalizer_claro.svg"
+)
+
 # Se usan 3 columnas para colocar el logo centrado
 _, col_centro, _ = st.columns([2, 1, 2])
 with col_centro:
-    st.image("assets/logo_datalizer.png", use_container_width=True)
+    st.image(logo_inicio, use_container_width=True)
 
 st.markdown(
     """
     <div style="text-align: center; margin-top: 0.5rem; margin-bottom: 2.5rem;">
-    <h1 style="margin: 0 0 0.5rem 0; font-size: 2.5rem; font-weight: 600; color: #111111;">
+    <h1 style="margin: 0 0 0.5rem 0; font-size: 2.5rem; font-weight: 600; color: var(--dl-texto);">
     ¡Hello, Bienvenida/o a DataLizer!
     </h1>
-    <p style="margin: 0; font-size: 1.15rem; color: #64748B;">
+    <p style="margin: 0; font-size: 1.15rem; color: var(--dl-texto-sec);">
     Explora un dataset de prueba o sube el tuyo para empezar a analizar ahora. ¿Comenzamos?
     </p>
     </div>
@@ -134,8 +141,8 @@ st.markdown(
     }
 
     .st-key-contenedor_galeria div[data-testid="stButton"] button {
-        background-color: #111111 !important;
-        color: #ffffff !important;
+        background-color: var(--dl-primario) !important;
+        color: var(--dl-sobre-primario) !important;
         border: none !important;
         border-radius: 999px !important;
         min-height: 52px !important;
@@ -145,12 +152,12 @@ st.markdown(
     }
 
     .st-key-contenedor_galeria div[data-testid="stButton"] button p {
-        color: #ffffff !important;
+        color: var(--dl-sobre-primario) !important;
     }
 
     .st-key-contenedor_galeria div[data-testid="stButton"] button:hover {
-        background-color: #333333 !important;
-        color: #ffffff !important;
+        opacity: 0.9;
+        color: var(--dl-sobre-primario) !important;
     }
     </style>
     """,
@@ -166,7 +173,7 @@ with st.container(key="contenedor_galeria"):
                 titulo=nombre_demo,
                 descripcion=info["descripcion"],
                 key=f"demo_{indice}",
-                color="#ffffff",
+                color="var(--dl-superficie)",
             ):
                 try:
                     df = cargar_demo(nombre_demo)
@@ -183,8 +190,8 @@ st.markdown(
     """
     <style>
     .st-key-contenedor_subida {
-        background-color: rgba(255, 255, 255, 0.72);
-        border: 1px solid #DCDFE4;
+        background-color: var(--dl-superficie);
+        border: 1px solid var(--dl-borde);
         border-radius: 24px;
         padding: 1.75rem;
         margin-top: 1.5rem;
@@ -192,8 +199,8 @@ st.markdown(
     }
 
     .st-key-contenedor_subida [data-testid="stFileUploaderDropzone"] {
-        background-color: #ffffff;
-        border: 1.5px dashed #CBD5E1;
+        background-color: var(--dl-superficie);
+        border: 1.5px dashed var(--dl-borde-2);
         border-radius: 14px;
         padding: 1.15rem;
     }
@@ -210,8 +217,8 @@ st.markdown(
         min-height: 52px !important;
         height: 52px !important;
         border-radius: 14px !important;
-        border-color: #DCDFE4 !important;
-        background-color: #ffffff !important;
+        border-color: var(--dl-borde) !important;
+        background-color: var(--dl-superficie) !important;
         align-items: center !important;
     }
 
@@ -219,7 +226,7 @@ st.markdown(
         min-height: 48px !important;
         height: 48px !important;
         font-size: 0.95rem !important;
-        color: #111111 !important;
+        color: var(--dl-texto) !important;
     }
     </style>
     """,
@@ -230,10 +237,10 @@ with st.container(key="contenedor_subida"):
     st.markdown(
         """
         <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem;">
-            <h3 style="margin: 0; font-size: 1.25rem; color: #111111;">Subir archivo propio</h3>
+            <h3 style="margin: 0; font-size: 1.25rem; color: var(--dl-texto);">Subir archivo propio</h3>
             <span style="
-                background-color: #864e5a96;
-                color: #ffffff;
+                background-color: var(--dl-chip);
+                color: var(--dl-chip-texto);
                 border-radius: 999px;
                 padding: 0.1rem 0.65rem;
                 font-size: 0.75rem;
@@ -268,4 +275,4 @@ with st.container(key="contenedor_subida"):
                 usar_dataset(df_subido, archivo_subido.name)
                 st.switch_page("pages/2_Preparacion.py")
             except ValueError as error:
-                st.error(str(error))
+                st.error(str(error))
