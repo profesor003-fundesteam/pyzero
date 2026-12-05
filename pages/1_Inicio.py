@@ -95,7 +95,7 @@ def tarjeta_dataset(
             "Usar este dataset",
             key=f"btn_{key}",
             type="primary",
-            use_container_width=True,
+            width="stretch",
         )
 
 
@@ -111,7 +111,7 @@ logo_inicio = (
 # Se usan 3 columnas para colocar el logo centrado
 _, col_centro, _ = st.columns([2, 1, 2])
 with col_centro:
-    st.image(logo_inicio, use_container_width=True)
+    st.image(logo_inicio, width="stretch")
 
 st.markdown(
     """
@@ -261,10 +261,14 @@ with st.container(key="contenedor_subida"):
         )
 
     with col_der:
-        # Este texto viaja luego a Gemini como contexto del dominio del dataset
+        # Este texto viaja luego a Gemini como contexto del dominio del dataset.
+        # El widget usa su propia key (w_contexto) porque Streamlit la borra al salir de Inicio;
+        # "contexto" conserva el texto para las demás páginas
+        if "w_contexto" not in st.session_state:
+            st.session_state["w_contexto"] = st.session_state.get("contexto", "")
         st.session_state["contexto"] = st.text_input(
             "Contexto del dataset (opcional)",
-            value=st.session_state.get("contexto", ""),
+            key="w_contexto",
             placeholder="Ej. Registros mensuales de consumo eléctrico y de agua",
             help="Aplica tanto para la galería como para archivos subidos.",
         )

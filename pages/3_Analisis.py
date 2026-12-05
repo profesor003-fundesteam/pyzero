@@ -1,5 +1,4 @@
 import html
-import inspect
 
 import streamlit as st
 import pandas as pd
@@ -26,20 +25,6 @@ def _tipos_cacheados(df: pd.DataFrame) -> dict[str, str]:
 @st.cache_data(show_spinner=False)
 def _ficha_cacheada(df: pd.DataFrame) -> dict:
     return crear_ficha(df)
-
-
-def _graficar_con_modo(df: pd.DataFrame, espec: dict, modo: str) -> Figure:
-    """Pasa `modo` a graficos.graficar si la función ya acepta ese parámetro."""
-    if "modo" in inspect.signature(graficar).parameters:
-        return graficar(df, espec, modo=modo)
-    return graficar(df, espec)
-
-
-def _graficos_especiales_con_modo(perfil: str, metricas: dict, modo: str) -> list[Figure]:
-    """Pasa `modo` a graficos.graficos_especiales si la función ya acepta ese parámetro."""
-    if "modo" in inspect.signature(graficos_especiales).parameters:
-        return graficos_especiales(perfil, metricas, modo=modo)
-    return graficos_especiales(perfil, metricas)
 
 
 def _resumen_metricas_sin_ia(
@@ -152,6 +137,8 @@ filtros_activos = st.session_state.get("filtros", {})
 clave_api = st.session_state.get("clave_api", "")
 idioma_ia = st.session_state.get("idioma_ia", "es")
 tema_actual = st.session_state.get("tema_activo") or getattr(getattr(st.context, "theme", None), "type", None) or "light"
+# graficos.py usa los nombres de modo en español: "claro" u "oscuro"
+modo_graficos = "oscuro" if tema_actual == "dark" else "claro"
 
 if df_trabajo.empty:
     st.error("El dataset filtrado quedó sin filas. Ajusta los filtros en Preparación.")
@@ -602,7 +589,7 @@ with st.container(key="lienzo_analisis"):
                 )
 
             with col_p_ia:
-                if st.button("Proponer con IA", key="btn_proponer_perfil", use_container_width=True):
+                if st.button("Proponer con IA", key="btn_proponer_perfil", width="stretch"):
                     with st.spinner("Consultando perfil con Gemini..."):
                         cliente_ia = crear_cliente(clave_api)
                         decision_ia = proponer_perfil(cliente_ia, ficha_trabajo, contexto_usuario)
@@ -767,7 +754,8 @@ with st.container(key="lienzo_analisis"):
                     st.table(metricas["pareto"].head(15).round(2))
             elif perfil_elegido == "temporal" and isinstance(metricas.get("serie"), pd.DataFrame) and not metricas["serie"].empty:
                 with st.expander("Ver serie agregada y media móvil"):
-                    st.table(metricas["serie"].tail(15).round(2))
+                    serie_tabla = metricas["serie"].tail(15)
+                    st.table(serie_tabla.round({c: 2 for c in serie_tabla.select_dtypes("number").columns}))
 
         # Tarjeta 3: Estadística descriptiva (usa `estadisticas_descriptivas` oficial de Rol 2)
         with st.container(key="caja_estadisticas"):
@@ -834,7 +822,7 @@ with st.container(key="lienzo_analisis"):
                                     st.warning(errores_p[0])
                                     continue
                                 try:
-                                    fig_p = _graficar_con_modo(df_trabajo, espec_p, tema_actual)
+                                    fig_p = graficar(df_trabajo, espec_p, modo=modo_graficos)
                                     st.pyplot(fig_p)
                                     titulo_p = espec_p.get("titulo") or f"Gráfico {inicio + idx_col + 1}"
                                     figuras_perfil.append((titulo_p, fig_p))
@@ -845,7 +833,7 @@ with st.container(key="lienzo_analisis"):
                                     st.warning(str(err))
 
                 # Visualizaciones especiales calculadas sobre las métricas del perfil (Rol 3)
-                figs_esp = _graficos_especiales_con_modo(perfil_elegido, metricas, tema_actual)
+                figs_esp = graficos_especiales(perfil_elegido, metricas, modo=modo_graficos)
                 if figs_esp:
                     st.markdown("<div style='margin-top: 0.75rem;'></div>", unsafe_allow_html=True)
                     cols_esp = st.columns(len(figs_esp), gap="large")
@@ -918,7 +906,7 @@ with st.container(key="lienzo_analisis"):
                             )
                             c_izq, c_centro, c_der = st.columns([1, 2.2, 1])
                             with c_centro:
-                                if st.button("Generar gráfico", key=f"btn_sug_{idx}", use_container_width=True):
+                                if st.button("Generar gráfico", key=f"btn_sug_{idx}", width="stretch"):
                                     st.session_state["espec_explorada"] = espec_s
 
             fila1_c1, fila1_c2, fila1_c3 = st.columns(3, gap="medium")
@@ -964,7 +952,7 @@ with st.container(key="lienzo_analisis"):
                     }[x],
                 )
             with fila2_c3:
-                if st.button("Generar gráfico", key="btn_grafico_manual", use_container_width=True):
+                if st.button("Generar gráfico", key="btn_grafico_manual", width="stretch"):
                     st.session_state["espec_explorada"] = {
                         "tipo": tipo_sel,
                         "x": x_sel,
@@ -997,7 +985,7 @@ with st.container(key="lienzo_analisis"):
                     st.error(f"Configuración incompatible: {errores_espec[0]}")
                 else:
                     try:
-                        fig_custom = _graficar_con_modo(df_trabajo, espec_activa, tema_actual)
+                        fig_custom = graficar(df_trabajo, espec_activa, modo=modo_graficos)
                         st.pyplot(fig_custom)
                         titulo_custom = espec_activa.get("titulo") or "Gráfico personalizado"
                         figuras_pedidas.append((titulo_custom, fig_custom))
@@ -1040,7 +1028,7 @@ with st.container(key="lienzo_analisis"):
                 )
 
             with col_limpiar_chat:
-                if st.button("Limpiar chat", key="btn_reset_chat", use_container_width=True):
+                if st.button("Limpiar chat", key="btn_reset_chat", width="stretch"):
                     st.session_state["chat_analisis"] = []
                     st.session_state["figuras_pedidas"] = []
                     st.session_state["espec_chat"] = None
@@ -1118,7 +1106,7 @@ with st.container(key="lienzo_analisis"):
                             label_visibility="collapsed",
                         )
                     with col_enviar:
-                        enviado = st.form_submit_button("Enviar ➤", use_container_width=True)
+                        enviado = st.form_submit_button("Enviar ➤", width="stretch")
 
             if enviado and pedido_usuario.strip():
                 texto_limpio = pedido_usuario.strip()
@@ -1163,7 +1151,7 @@ with st.container(key="lienzo_analisis"):
                     st.error(errores_chat[0])
                 else:
                     try:
-                        fig_chat = _graficar_con_modo(df_trabajo, espec_desde_chat, tema_actual)
+                        fig_chat = graficar(df_trabajo, espec_desde_chat, modo=modo_graficos)
                         st.pyplot(fig_chat)
                         titulo_chat = espec_desde_chat.get("titulo") or "Gráfico solicitado"
                         figuras_pedidas.append((titulo_chat, fig_chat))
@@ -1202,7 +1190,7 @@ with st.container(key="lienzo_analisis"):
                 )
 
             with col_i_btn:
-                if st.button("Explicar métricas", key="btn_explicar_metricas", use_container_width=True):
+                if st.button("Explicar métricas", key="btn_explicar_metricas", width="stretch"):
                     st.session_state["firma_interpretacion"] = firma_actual
                     clave = st.session_state.get("clave_api", "").strip()
                     if not clave:
@@ -1376,7 +1364,7 @@ with st.container(key="lienzo_analisis"):
 
             col_volver, col_exportar = st.columns(2, gap="medium")
             with col_volver:
-                if st.button("← Ajustar limpieza o filtros", key="btn_volver_prep", use_container_width=True):
+                if st.button("← Ajustar limpieza o filtros", key="btn_volver_prep", width="stretch"):
                     st.switch_page("pages/2_Preparacion.py")
 
             with col_exportar:
@@ -1385,5 +1373,5 @@ with st.container(key="lienzo_analisis"):
                     data=html_reporte.encode("utf-8"),
                     file_name="informe_datalizer.html",
                     mime="text/html",
-                    use_container_width=True,
+                    width="stretch",
                 )

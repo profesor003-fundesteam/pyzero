@@ -458,7 +458,7 @@ df = pd.{lector}({archivo_repr})
         if trans == "dia_semana":
             prep = f'''df[{x_repr}] = pd.to_datetime(df[{x_repr}], errors="coerce", format="mixed")
 dias = {repr(_DIAS)}
-df["_grupo"] = df[{x_repr}].dt.dayofweek.map(dict(enumerate(dias)))
+df["_grupo"] = df[{x_repr}].dt.day_of_week.map(dict(enumerate(dias)))
 orden = dias
 '''
         elif trans == "mes":
