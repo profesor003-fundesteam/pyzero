@@ -11,12 +11,130 @@ def _verificar_clave_gemini(clave: str) -> bool:
     """Valida la clave con ia.verificar_clave (Rol 4) sin gastar cuota de generación."""
     return verificar_clave(clave)
 
+
 # Configuración global de la ventana; debe ejecutarse antes que cualquier otro comando de Streamlit
 st.set_page_config(
     page_title="DataLizer. Limpia, explora y visualiza datos",
-    page_icon="📊",
+    page_icon="assets/logo_datalizer_claro_512.png",
     layout="wide",
 )
+
+# Inicializa el estado del interruptor usando el tema del navegador como valor inicial
+if "tema_persistente" not in st.session_state:
+    tema_sistema = getattr(getattr(st.context, "theme", None), "type", None) or "light"
+    st.session_state["tema_persistente"] = tema_sistema == "dark"
+
+with st.container(key="barra_tema_global"):
+    estado_toggle = st.toggle(
+        "Tema",
+        value=st.session_state["tema_persistente"],
+        label_visibility="collapsed",
+    )
+
+st.session_state["tema_persistente"] = bool(estado_toggle)
+es_oscuro = st.session_state["tema_persistente"]
+st.session_state["tema_activo"] = "dark" if es_oscuro else "light"
+ruta_logo = "assets/logo_datalizer_oscuro.png" if es_oscuro else "assets/logo_datalizer_claro.png"
+
+# Definición central de la Paleta C (Índigo + Teal) para modo claro y oscuro
+
+TONOS_DATALIZER = {
+    "light": {
+        "--dl-fondo": "#F6F8FB",
+        "--dl-superficie": "#FFFFFF",
+        "--dl-superficie-2": "#EEF2F8",
+        "--dl-borde": "#DCE3EE",
+        "--dl-borde-2": "#B8C3D6",
+        "--dl-texto": "#1F2350",
+        "--dl-texto-sec": "#58607A",
+        "--dl-primario": "#5145CE",
+        "--dl-sobre-primario": "#FFFFFF",
+        "--dl-hero": "#1F2350",
+        "--dl-hero-texto": "#FFFFFF",
+        "--dl-hero-texto-sec": "#B7C0DA",
+        "--dl-chip": "#D5F2EF",
+        "--dl-chip-texto": "#0B6B69",
+        "--dl-degradado": "#CDEFEA",
+    },
+    "dark": {
+        "--dl-fondo": "#0F1424",
+        "--dl-superficie": "#182036",
+        "--dl-superficie-2": "#212B45",
+        "--dl-borde": "#2E3A58",
+        "--dl-borde-2": "#465577",
+        "--dl-texto": "#EAF0FA",
+        "--dl-texto-sec": "#9EA9BF",
+        "--dl-primario": "#6D64E8",
+        "--dl-sobre-primario": "#FFFFFF",
+        "--dl-hero": "#0A0E1A",
+        "--dl-hero-texto": "#EAF0FA",
+        "--dl-hero-texto-sec": "#9EA9BF",
+        "--dl-chip": "#0F3B3C",
+        "--dl-chip-texto": "#7EE8DA",
+        "--dl-degradado": "#123A44",
+    },
+}
+
+paleta_elegida = TONOS_DATALIZER["dark" if es_oscuro else "light"]
+vars_css = "".join(f"{k}: {v};" for k, v in paleta_elegida.items())
+st.markdown(
+    f"""
+    <style>
+    :root {{ {vars_css} }}
+
+    /* Fondo general, encabezado y barra lateral */
+    [data-testid="stAppViewContainer"],
+    [data-testid="stMain"],
+    [data-testid="stHeader"] {{
+        background-color: var(--dl-fondo) !important;
+        color: var(--dl-texto) !important;
+    }}
+
+    [data-testid="stSidebar"] {{
+        background-color: var(--dl-superficie) !important;
+        color: var(--dl-texto) !important;
+    }}
+
+    /* Inputs, selectboxes y menús desplegables nativos */
+    [data-baseweb="select"] > div,
+    [data-baseweb="input"] > div,
+    [data-baseweb="base-input"] > input,
+    [data-baseweb="popover"] ul,
+    [data-baseweb="menu"] {{
+        background-color: var(--dl-superficie) !important;
+        color: var(--dl-texto) !important;
+        border-color: var(--dl-borde) !important;
+    }}
+
+    [data-baseweb="menu"] li:hover {{
+        background-color: var(--dl-superficie-2) !important;
+    }}
+
+    /* Etiquetas, descripciones, captions y textos del cargador en gris secundario */
+    [data-testid="stCaptionContainer"],
+    [data-testid="stCaptionContainer"] *,
+    [data-testid="stWidgetLabel"],
+    [data-testid="stWidgetLabel"] *,
+    [data-testid="stFileUploaderDropzone"] span,
+    [data-testid="stFileUploaderDropzone"] small,
+    [data-testid="stFileUploaderDropzone"] div,
+    .stMarkdown small {{
+        color: var(--dl-texto-sec) !important;
+        -webkit-text-fill-color: var(--dl-texto-sec) !important;
+    }}
+
+    /* Placeholders en gris secundario */
+    input::placeholder,
+    textarea::placeholder {{
+        color: var(--dl-texto-sec) !important;
+        -webkit-text-fill-color: var(--dl-texto-sec) !important;
+        opacity: 0.85 !important;
+    }}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 
 
 # Diccionario base con todas las claves compartidas entre las páginas
@@ -68,7 +186,7 @@ def barra_lateral() -> None:
                 border-radius: 22px !important;
                 margin: 0.65rem !important;
                 height: calc(100vh - 1.3rem) !important;
-                border: 1px solid #E2E8F0 !important;
+                border: 1px solid var(--dl-borde) !important;
                 overflow-y: auto !important;
             }
 
@@ -80,27 +198,33 @@ def barra_lateral() -> None:
                 transition: background-color 0.2s ease !important;
             }
 
-            /* Estado activo y Hover en color salmón (#e3b09a) */
-            [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"][aria-current="page"],
-            [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"]:hover {
-                background-color: #e3b09a !important;
+            [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] p,
+            [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] span {
+                color: var(--dl-texto) !important;
             }
 
-            /* Texto e ícono en blanco cuando está activo o en hover */
+            /* Estado activo y Hover en color primario */
+            [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"][aria-current="page"],
+            [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"]:hover {
+                background-color: var(--dl-primario) !important;
+            }
+
+            /* Texto e ícono sobre el color primario cuando está activo o en hover */
             [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"][aria-current="page"] p,
             [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"][aria-current="page"] span,
             [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"][aria-current="page"] svg,
             [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"]:hover p,
             [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"]:hover span,
             [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"]:hover svg {
-                color: #ffffff !important;
-                fill: #ffffff !important;
+                color: var(--dl-sobre-primario) !important;
+                fill: var(--dl-sobre-primario) !important;
                 font-weight: 600 !important;
             }
 
-            /* Caja negra para la configuración de IA */
+            /* Caja hero para la configuración de IA */
             .st-key-caja_ia_sidebar {
-                background-color: #111111;
+                background-color: var(--dl-hero);
+                border: 1px solid var(--dl-borde);
                 border-radius: 14px;
                 padding: 1rem;
                 margin-bottom: 0.75rem;
@@ -108,21 +232,21 @@ def barra_lateral() -> None:
             .st-key-caja_ia_sidebar label,
             .st-key-caja_ia_sidebar label p,
             .st-key-caja_ia_sidebar svg {
-                color: #ffffff !important;
-                fill: #ffffff !important;
+                color: var(--dl-hero-texto) !important;
+                fill: var(--dl-hero-texto) !important;
             }
             .st-key-caja_ia_sidebar input,
             .st-key-caja_ia_sidebar [data-baseweb="select"] span,
             .st-key-caja_ia_sidebar [data-baseweb="select"] div {
-                color: #111111 !important;
-                -webkit-text-fill-color: #111111 !important;
+                color: var(--dl-texto) !important;
+                -webkit-text-fill-color: var(--dl-texto) !important;
             }
 
             /* Botón de reiniciar sesión en la barra lateral */
             [data-testid="stSidebar"] div[data-testid="stButton"] button {
-                background-color: #f5f5f5 !important;
-                color: #111111 !important;
-                border: 1px solid #DCDFE4 !important;
+                background-color: var(--dl-superficie-2) !important;
+                color: var(--dl-texto) !important;
+                border: 1px solid var(--dl-borde) !important;
                 border-radius: 999px !important;
                 min-height: 40px !important;
                 height: 40px !important;
@@ -131,36 +255,104 @@ def barra_lateral() -> None:
                 transition: all 0.2s ease !important;
             }
             [data-testid="stSidebar"] div[data-testid="stButton"] button:hover {
-                background-color: #111111 !important;
-                color: #ffffff !important;
-                border-color: #111111 !important;
+                background-color: var(--dl-primario) !important;
+                color: var(--dl-sobre-primario) !important;
+                border-color: var(--dl-primario) !important;
             }
 
             /* Color a la barra divider */
             [data-testid="stSidebar"] hr {
-                border-color: #e3b09a !important;
+                border-color: var(--dl-primario) !important;
                 margin: 0.75rem 0 !important;
+            }
+
+            /* Píldora flotante perfectamente centrada en horizontal y vertical */
+            .st-key-barra_tema_global {
+                position: fixed !important;
+                top: 3.6rem !important;
+                right: 2.2rem !important;
+                z-index: 999990 !important;
+                background-color: var(--dl-superficie) !important;
+                border: 1px solid var(--dl-borde) !important;
+                border-radius: 999px !important;
+                padding: 0 14px !important;
+                height: 38px !important;
+                width: auto !important;
+                display: flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08) !important;
+            }
+
+            .st-key-barra_tema_global [data-testid="stCheckbox"] {
+                margin: 0 !important;
+                padding: 0 !important;
+                display: flex !important;
+                align-items: center !important;
+            }
+
+            .st-key-barra_tema_global [data-testid="stCheckbox"] label {
+                display: flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                gap: 10px !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                height: 36px !important;
+                line-height: 1 !important;
+            }
+
+            /* Sol minimalista (izquierda) */
+            .st-key-barra_tema_global [data-testid="stCheckbox"] label::before {
+                content: "";
+                width: 16px;
+                height: 16px;
+                flex-shrink: 0;
+                background-repeat: no-repeat;
+                background-position: center;
+                background-size: contain;
+                background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235145CE' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41'/%3E%3C/svg%3E");
+            }
+
+            /* Luna minimalista (derecha) */
+            .st-key-barra_tema_global [data-testid="stCheckbox"] label::after {
+                content: "";
+                width: 15px;
+                height: 15px;
+                flex-shrink: 0;
+                background-repeat: no-repeat;
+                background-position: center;
+                background-size: contain;
+                background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239EA9BF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z'/%3E%3C/svg%3E");
+            }
+
+            /* Oculta el contenedor vacío del texto "Tema" */
+            .st-key-barra_tema_global [data-testid="stCheckbox"] label > div:last-child {
+                display: none !important;
             }
             </style>
             """,
             unsafe_allow_html=True,
         )
 
-        # Encabezado en la barra
-        st.markdown(
-            """
-            <div style="background-color: #111111; border-radius: 14px; padding: 1.1rem 1rem; margin-bottom: 1rem;">
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.35rem;">
-                    <span style="font-size: 1.35rem; font-weight: 700; color: #ffffff; letter-spacing: -0.02em;">DataLizer</span>
-                    <span style="background-color: #e3b09a; color: #111111; font-size: 0.68rem; font-weight: 700; padding: 0.15rem 0.5rem; border-radius: 999px;">PY:ZERO</span>
+        # Encabezado en la barra con logo pequeño de 22px
+        with st.container():
+            st.markdown(
+                """
+                <div style="background-color: var(--dl-hero); border: 1px solid var(--dl-borde); border-radius: 14px; padding: 1.1rem 1rem; margin-bottom: 1rem;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.35rem;">
+                        <div style="display: flex; align-items: center; gap: 0.45rem;">
+                            <span style="font-size: 1.35rem; font-weight: 700; color: var(--dl-hero-texto); letter-spacing: -0.02em;">DataLizer</span>
+                        </div>
+                        <span style="background-color: var(--dl-chip); color: var(--dl-chip-texto); font-size: 0.68rem; font-weight: 700; padding: 0.15rem 0.55rem; border-radius: 999px;">PY:ZERO</span>
+                    </div>
+                    <p style="margin: 0; font-size: 0.82rem; color: var(--dl-hero-texto-sec); line-height: 1.35;">
+                        Limpia, explora y visualiza datos
+                    </p>
                 </div>
-                <p style="margin: 0; font-size: 0.82rem; color: #cbd5e1; line-height: 1.35;">
-                    Limpia, explora y visualiza datos
-                </p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+                """,
+                unsafe_allow_html=True,
+            )
 
         # Enlaces personalizados de navegación con iconos
         st.page_link(pg_inicio, label="Inicio", icon=":material/home:")
@@ -216,7 +408,7 @@ def barra_lateral() -> None:
                     background-color: rgba(255, 255, 255, 0.08);
                     border: 1px solid {borde_estado};
                     font-size: 0.76rem;
-                    color: #F8FAFC;
+                    color: var(--dl-hero-texto);
                     font-weight: 500;
                 ">
                     <span style="width: 8px; height: 8px; border-radius: 50%; background-color: {punto_color}; display: inline-block;"></span>
@@ -236,9 +428,9 @@ def barra_lateral() -> None:
         paso2_ok = len(acciones) > 0
         paso3_ok = hay_analisis
 
-        c_bar1 = "#111111" if paso1_ok else "#DCDFE4"
-        c_bar2 = "#111111" if paso2_ok else "#DCDFE4"
-        c_bar3 = "#111111" if paso3_ok else "#DCDFE4"
+        c_bar1 = "var(--dl-primario)" if paso1_ok else "var(--dl-borde)"
+        c_bar2 = "var(--dl-primario)" if paso2_ok else "var(--dl-borde)"
+        c_bar3 = "var(--dl-primario)" if paso3_ok else "var(--dl-borde)"
 
         if paso1_ok:
             subtitulo_ds = f"{html.escape(str(dataset_activo))} · {len(df_actual):,} filas"
@@ -246,19 +438,19 @@ def barra_lateral() -> None:
             subtitulo_ds = "No hay dataset cargado"
 
         html_estado = (
-            '<div style="background-color: #f5f5f5; border-radius: 14px; padding: 0.9rem 1rem; margin-bottom: 0.75rem;">'
-            '<div style="font-size: 0.84rem; font-weight: 600; color: #111111; margin-bottom: 2px; '
+            '<div style="background-color: var(--dl-superficie-2); border: 1px solid var(--dl-borde); border-radius: 14px; padding: 0.9rem 1rem; margin-bottom: 0.75rem;">'
+            '<div style="font-size: 0.84rem; font-weight: 600; color: var(--dl-texto); margin-bottom: 2px; '
             'white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">'
             f"{subtitulo_ds}</div>"
-            '<div style="font-size: 0.75rem; color: #64748B; margin-bottom: 0.7rem;">'
+            '<div style="font-size: 0.75rem; color: var(--dl-texto-sec); margin-bottom: 0.7rem;">'
             f"{len(acciones)} limpieza(s) · {'Análisis listo' if paso3_ok else 'Pendiente de analizar'}</div>"
             '<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;">'
             f'<div><div style="height: 4px; border-radius: 999px; background-color: {c_bar1}; margin-bottom: 4px;"></div>'
-            '<div style="font-size: 0.7rem; color: #64748B; text-align: center;">Datos</div></div>'
+            '<div style="font-size: 0.7rem; color: var(--dl-texto-sec); text-align: center;">Datos</div></div>'
             f'<div><div style="height: 4px; border-radius: 999px; background-color: {c_bar2}; margin-bottom: 4px;"></div>'
-            '<div style="font-size: 0.7rem; color: #64748B; text-align: center;">Limpieza</div></div>'
+            '<div style="font-size: 0.7rem; color: var(--dl-texto-sec); text-align: center;">Limpieza</div></div>'
             f'<div><div style="height: 4px; border-radius: 999px; background-color: {c_bar3}; margin-bottom: 4px;"></div>'
-            '<div style="font-size: 0.7rem; color: #64748B; text-align: center;">Análisis</div></div>'
+            '<div style="font-size: 0.7rem; color: var(--dl-texto-sec); text-align: center;">Análisis</div></div>'
             "</div>"
             "</div>"
         )
@@ -268,9 +460,11 @@ def barra_lateral() -> None:
         if st.button("Reiniciar análisis", key="btn_reiniciar_sesion", use_container_width=True):
             clave_guardada = st.session_state.get("clave_api", "")
             idioma_guardado = st.session_state.get("idioma_ia", "es")
+            tema_guardado = st.session_state.get("tema_persistente", False)
             st.session_state.clear()
             st.session_state["clave_api"] = clave_guardada
             st.session_state["idioma_ia"] = idioma_guardado
+            st.session_state["tema_persistente"] = tema_guardado
             st.switch_page(pg_inicio)
 
         st.divider()
@@ -284,15 +478,16 @@ def barra_lateral() -> None:
 
 # Llama a la barra lateral y ejecuta la vista correspondiente a la ruta activa
 barra_lateral()
+
 navegacion.run()
 
 # Pie de página global compartido por todas las pantallas
 st.markdown(
     """
-    <div style="border-top: 1px solid #E2E8F0; padding-top: 1rem; margin-top: 1.5rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; font-size: 0.82rem; color: #64748B; gap: 0.5rem;">
-        <span><strong>DataLizer</strong> · Equipo Py:Zero</span>
+    <div style="border-top: 1px solid var(--dl-borde); padding-top: 1rem; margin-top: 1.5rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; font-size: 0.82rem; color: var(--dl-texto-sec); gap: 0.5rem;">
+        <span><strong style="color: var(--dl-texto);">DataLizer</strong> · Equipo Py:Zero</span>
         <span>Formatos soportados: CSV · XLSX · Hasta 20 MB</span>
     </div>
     """,
     unsafe_allow_html=True,
-)
+)
