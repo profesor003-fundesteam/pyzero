@@ -1,13 +1,27 @@
+import html
+
 import streamlit as st
 import pandas as pd
-from datos import crear_ficha, a_csv, a_excel
+from datos import (
+    aplicar_filtros,
+    a_csv,
+    a_excel,
+    crear_ficha,
+    diagnosticar,
+    limpiar,
+    nombre_descarga,
+    opciones_filtro,
+)
 
-# --- DEBO INTEGRAR ---
-# Cuando Rol 1 (Noel) termine `diagnosticar`, `limpiar`, `opciones_filtro` y `aplicar_filtros`
-# en datos.py, descomentar esta línea y reemplazar la lógica local de Pestañas 2, 3 y 4:
-# from datos import diagnosticar, limpiar, opciones_filtro, aplicar_filtros
+# --- ARRIBA DEL ARCHIVO (junto a los imports) ---
+@st.cache_data(show_spinner=False)
+def _ficha_cacheada(df: pd.DataFrame) -> dict:
+    return crear_ficha(df)
 
 
+@st.cache_data(show_spinner=False)
+def _diagnostico_cacheado(df: pd.DataFrame) -> pd.DataFrame:
+    return diagnosticar(df)
 # ---- SECCIÓN 1: VALIDACIÓN DE LA SESIÓN Y LECTURA DEL DATASET ----
 
 # No carga la vista si el usuario entró directo sin cargar un dataset en Inicio, y los envia a inicio a escoger dataset
@@ -20,6 +34,8 @@ if "df_original" not in st.session_state or st.session_state["df_original"] is N
 # Se trabaja siempre sobre df_limpio para conservar df_original intacto por si hay que restaurar
 df_limpio = st.session_state["df_limpio"]
 nombre = st.session_state.get("nombre_dataset", "Dataset")
+nombre_html = html.escape(str(nombre))
+base_descarga = nombre_descarga(nombre)
 
 
 # Contenedor principal con bordes redondeados que envuelve toda la pantalla
@@ -56,7 +72,7 @@ with st.container(key="lienzo_preparacion"):
                     border-radius: 999px;
                     font-size: 0.78rem;
                 ">DATASET ACTIVO</span>
-                <strong style="color: #111111;">{nombre}</strong>
+                <strong style="color: #111111;">{nombre_html}</strong>
                 <span>•</span>
                 <span>{df_limpio.shape[0]:,} filas × {df_limpio.shape[1]} columnas</span>
             </div>
@@ -273,8 +289,7 @@ with st.container(key="lienzo_preparacion"):
         /* Tarjetas de reglas rápidas, botones píldora negros y tarjeta oscura de historial */
         .st-key-regla_1,
         .st-key-regla_2,
-        .st-key-regla_3,
-        .st-key-regla_4 {
+        .st-key-regla_3 {
             background-color: #ffffff !important;
             border-radius: 18px !important;
             padding: 1rem 1.35rem !important;
@@ -285,7 +300,6 @@ with st.container(key="lienzo_preparacion"):
         .st-key-regla_1 button,
         .st-key-regla_2 button,
         .st-key-regla_3 button,
-        .st-key-regla_4 button,
         .st-key-caja_resultado_descarga button,
         .st-key-caja_resultado_descarga a {
             background-color: #111111 !important;
@@ -300,7 +314,6 @@ with st.container(key="lienzo_preparacion"):
         .st-key-regla_1 button:hover,
         .st-key-regla_2 button:hover,
         .st-key-regla_3 button:hover,
-        .st-key-regla_4 button:hover,
         .st-key-caja_resultado_descarga button:hover,
         .st-key-caja_resultado_descarga a:hover {
             background-color: #333333 !important;
@@ -382,7 +395,7 @@ with st.container(key="lienzo_preparacion"):
             )
 
             # Usa datos.crear_ficha(df_limpio) (Rol 1) y guarda la ficha actualizada en sesión
-            ficha_info = crear_ficha(df_limpio)
+            ficha_info = _ficha_cacheada(df_limpio)
             st.session_state["ficha"] = ficha_info
 
             columnas = list(df_limpio.columns)
@@ -419,29 +432,28 @@ with st.container(key="lienzo_preparacion"):
                 unsafe_allow_html=True,
             )
 
-            # --- DEBO INTEGRAR ---
-            # Conectar `diagnosticar(df_limpio)` cuando Rol 1 la implemente en datos.py.
-            ficha_actual = st.session_state.get("ficha") or crear_ficha(df_limpio)
-            total_nulos = sum(ficha_actual["nulos"].values())
-            filas_duplicadas = ficha_actual["duplicados"]
-            cols_constantes = [col for col, u in ficha_actual["unicos"].items() if u <= 1]
+            # Usa datos.diagnosticar(df_limpio) (Rol 1)
+            df_problemas = _diagnostico_cacheado(df_limpio)
+            st.session_state["problemas"] = df_problemas
 
-            st.session_state["problemas"] = {
-                "nulos": total_nulos,
-                "duplicados": filas_duplicadas,
-                "constantes": cols_constantes,
-            }
+            total_vacios = int((df_problemas["problema"] == "vacío").sum()) if not df_problemas.empty else 0
+            filas_duplicadas = int((df_problemas["problema"] == "duplicado").sum()) if not df_problemas.empty else 0
+            total_atipicos = (
+                int(df_problemas["problema"].isin(["atípico (IQR)", "posible valor imposible (negativo)"]).sum())
+                if not df_problemas.empty
+                else 0
+            )
 
             m1, m2, m3 = st.columns(3)
-            m1.metric("Celdas nulas", f"{total_nulos:,}")
+            m1.metric("Celdas vacías", f"{total_vacios:,}")
             m2.metric("Filas duplicadas", f"{filas_duplicadas:,}")
-            m3.metric("Columnas constantes", len(cols_constantes))
+            m3.metric("Atípicos / negativos", f"{total_atipicos:,}")
 
         with st.container(key="caja_nulos_detalle"):
             st.markdown(
                 """
                 <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem;">
-                    <h3 style="margin: 0; font-size: 1.25rem; color: #111111;">Detalle de valores nulos por columna</h3>
+                    <h3 style="margin: 0; font-size: 1.25rem; color: #111111;">Detalle de incidencias detectadas</h3>
                     <span style="
                         background-color: #111111;
                         color: #ffffff;
@@ -449,29 +461,33 @@ with st.container(key="lienzo_preparacion"):
                         padding: 0.1rem 0.65rem;
                         font-size: 0.75rem;
                         font-weight: 600;
-                    ">COLUMNAS</span>
+                    ">DIAGNÓSTICO</span>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
 
-            nulos_por_col = df_limpio.isnull().sum()
-            nulos_por_col = nulos_por_col[nulos_por_col > 0]
-
-            if nulos_por_col.empty:
-                st.success("¡Excelente! No se encontraron valores nulos en ninguna columna.")
+            if df_problemas.empty:
+                st.success("¡Excelente! No se encontraron valores vacíos, duplicados ni atípicos.")
             else:
-                tabla_nulos = pd.DataFrame(
-                    {
-                        "Columna": nulos_por_col.index,
-                        "Cantidad de nulos": nulos_por_col.values,
-                        "% del total": (nulos_por_col.values / len(df_limpio) * 100).round(2),
-                    }
+                resumen_incidencias = (
+                    df_problemas.groupby(["columna", "problema"], as_index=False)
+                    .size()
+                    .rename(columns={"columna": "Columna", "problema": "Problema", "size": "Registros"})
+                    .sort_values("Registros", ascending=False)
                 )
-                st.table(tabla_nulos.set_index("Columna"))
+                st.table(resumen_incidencias.set_index("Columna"))
 
-            if cols_constantes:
-                st.warning(f"Columnas con un solo valor único (constantes): **{', '.join(cols_constantes)}**")
+                with st.expander("Ver detalle fila por fila (primeras 50 incidencias)"):
+                    detalle_mostrar = df_problemas.head(50).rename(
+                        columns={
+                            "fila": "Fila",
+                            "columna": "Columna",
+                            "problema": "Problema",
+                            "valor": "Valor detectado",
+                        }
+                    )
+                    st.table(detalle_mostrar.set_index("Fila"))
 
 
     # --- PESTAÑA 3: LIMPIEZA ---
@@ -482,111 +498,121 @@ with st.container(key="lienzo_preparacion"):
             st.markdown(
                 """
                 <div style="margin-bottom: 0.85rem;">
-                    <h3 style="margin: 0; font-size: 1.3rem; font-weight: 700; color: #111111;">Acciones rápidas</h3>
+                    <h3 style="margin: 0; font-size: 1.3rem; font-weight: 700; color: #111111;">Reglas de limpieza</h3>
                     <p style="margin: 0.2rem 0 0 0; font-size: 0.88rem; color: #64748B;">
-                        Selecciona una regla para limpiar tu dataset de trabajo al instante.
+                        Aplica solo las reglas que tu dataset necesita; únicamente los cambios reales se registran en el historial.
                     </p>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
 
-            # Regla 1: Eliminación de registros duplicados
+            # Muestra el aviso si la última regla presionada no encontró nada que corregir
+            if st.session_state.get("aviso_limpieza"):
+                st.info(st.session_state.pop("aviso_limpieza"))
+
+            # Regla 1: Estandarizar texto, formatos y duplicados (usa datos.limpiar)
             with st.container(key="regla_1"):
                 c_txt, c_btn = st.columns([3.2, 1], vertical_alignment="center")
                 with c_txt:
                     st.markdown(
                         """
-                        <p style="margin: 0; font-weight: 700; font-size: 1rem; color: #111111;">Eliminar filas duplicadas</p>
-                        <p style="margin: 0.15rem 0 0 0; font-size: 0.82rem; color: #52525B;">Quita registros repetidos manteniendo la primera aparición.</p>
+                        <p style="margin: 0; font-weight: 700; font-size: 1rem; color: #111111;">Limpieza estándar automática</p>
+                        <p style="margin: 0.15rem 0 0 0; font-size: 0.82rem; color: #52525B;">Elimina filas/columnas vacías, recorta espacios, unifica mayúsculas, convierte números/fechas y quita duplicados.</p>
                         """,
                         unsafe_allow_html=True,
                     )
                 with c_btn:
                     if st.button("Aplicar", key="btn_limp_1", use_container_width=True):
-                        antes = len(df_limpio)
-                        df_nuevo = df_limpio.drop_duplicates().reset_index(drop=True)
-                        eliminadas = antes - len(df_nuevo)
-
-                        st.session_state["df_limpio"] = df_nuevo
-                        st.session_state["df_trabajo"] = df_nuevo.copy()
-                        st.session_state["ficha"] = crear_ficha(df_nuevo)
-                        st.session_state["acciones"].append(f"Duplicados eliminados ({eliminadas} filas)")
+                        df_nuevo, nuevas_acciones = limpiar(
+                            df_limpio, rellenar_mediana=False, eliminar_vacios=False
+                        )
+                        if nuevas_acciones:
+                            st.session_state["df_limpio"] = df_nuevo
+                            st.session_state["df_trabajo"] = df_nuevo.copy()
+                            st.session_state["ficha"] = _ficha_cacheada(df_nuevo)
+                            st.session_state["acciones"].extend(nuevas_acciones)
+                        else:
+                            st.session_state["aviso_limpieza"] = (
+                                "No se realizaron cambios: el dataset ya tiene formatos estandarizados y no tiene filas duplicadas."
+                            )
                         st.rerun()
 
-            # Regla 2: Rellena valores nulos en columnas numéricas con la mediana
+            # Regla 2: Rellenar nulos numéricos con la mediana
             with st.container(key="regla_2"):
                 c_txt, c_btn = st.columns([3.2, 1], vertical_alignment="center")
                 with c_txt:
                     st.markdown(
                         """
                         <p style="margin: 0; font-weight: 700; font-size: 1rem; color: #111111;">Rellenar nulos numéricos</p>
-                        <p style="margin: 0.15rem 0 0 0; font-size: 0.82rem; color: #52525B;">Completa espacios vacíos en números usando la mediana.</p>
+                        <p style="margin: 0.15rem 0 0 0; font-size: 0.82rem; color: #52525B;">Completa celdas vacías en columnas numéricas usando la mediana.</p>
                         """,
                         unsafe_allow_html=True,
                     )
                 with c_btn:
                     if st.button("Aplicar", key="btn_limp_2", use_container_width=True):
                         df_nuevo = df_limpio.copy()
-                        cols_num = df_nuevo.select_dtypes(include="number").columns
-                        for c in cols_num:
-                            if df_nuevo[c].isnull().any():
-                                df_nuevo[c] = df_nuevo[c].fillna(df_nuevo[c].median())
-
-                        st.session_state["df_limpio"] = df_nuevo
-                        st.session_state["df_trabajo"] = df_nuevo.copy()
-                        st.session_state["ficha"] = crear_ficha(df_nuevo)
-                        st.session_state["acciones"].append("Nulos numéricos rellenados con la mediana")
+                        acciones_mediana = []
+                        for col in df_nuevo.columns:
+                            serie = df_nuevo[col]
+                            if pd.api.types.is_bool_dtype(serie) or not pd.api.types.is_numeric_dtype(serie):
+                                continue
+                            vacios = int(serie.isna().sum())
+                            if vacios and serie.notna().any():
+                                mediana = serie.median()
+                                df_nuevo[col] = serie.fillna(mediana)
+                                acciones_mediana.append(
+                                    {
+                                        "accion": "Rellenar con la mediana",
+                                        "columna": col,
+                                        "filas": vacios,
+                                        "detalle": f"Se rellenaron {vacios} vacíos de «{col}» con la mediana ({mediana:.2f}).",
+                                    }
+                                )
+                        if acciones_mediana:
+                            st.session_state["df_limpio"] = df_nuevo
+                            st.session_state["df_trabajo"] = df_nuevo.copy()
+                            st.session_state["ficha"] = _ficha_cacheada(df_nuevo)
+                            st.session_state["acciones"].extend(acciones_mediana)
+                        else:
+                            st.session_state["aviso_limpieza"] = (
+                                "No se realizaron cambios: no hay celdas vacías en columnas numéricas."
+                            )
                         st.rerun()
 
-            # Regla 3: Reemplazo de valores vacíos en columnas de texto
+            # Regla 3: Eliminar filas con valores vacíos
             with st.container(key="regla_3"):
                 c_txt, c_btn = st.columns([3.2, 1], vertical_alignment="center")
                 with c_txt:
                     st.markdown(
                         """
-                        <p style="margin: 0; font-weight: 700; font-size: 1rem; color: #111111;">Rellenar texto vacío</p>
-                        <p style="margin: 0.15rem 0 0 0; font-size: 0.82rem; color: #52525B;">Reemplaza categorías o textos nulos por 'Sin dato'.</p>
+                        <p style="margin: 0; font-weight: 700; font-size: 1rem; color: #111111;">Eliminar filas con vacíos</p>
+                        <p style="margin: 0.15rem 0 0 0; font-size: 0.82rem; color: #52525B;">Descarta únicamente las filas que aún tienen algún dato faltante.</p>
                         """,
                         unsafe_allow_html=True,
                     )
                 with c_btn:
                     if st.button("Aplicar", key="btn_limp_3", use_container_width=True):
-                        df_nuevo = df_limpio.copy()
-                        cols_txt = df_nuevo.select_dtypes(exclude="number").columns
-                        for c in cols_txt:
-                            if df_nuevo[c].isnull().any():
-                                df_nuevo[c] = df_nuevo[c].fillna("Sin dato")
-
-                        st.session_state["df_limpio"] = df_nuevo
-                        st.session_state["df_trabajo"] = df_nuevo.copy()
-                        st.session_state["ficha"] = crear_ficha(df_nuevo)
-                        st.session_state["acciones"].append("Textos vacíos rellenados con 'Sin dato'")
-                        st.rerun()
-
-            # Regla 4: Borra cualquier fila que aún contenga valores faltantes
-            with st.container(key="regla_4"):
-                c_txt, c_btn = st.columns([3.2, 1], vertical_alignment="center")
-                with c_txt:
-                    st.markdown(
-                        """
-                        <p style="margin: 0; font-weight: 700; font-size: 1rem; color: #111111;">Eliminar filas con nulos</p>
-                        <p style="margin: 0.15rem 0 0 0; font-size: 0.82rem; color: #52525B;">Descarta cualquier fila que aún tenga valores faltantes.</p>
-                        """,
-                        unsafe_allow_html=True,
-                    )
-                with c_btn:
-                    if st.button("Aplicar", key="btn_limp_4", use_container_width=True):
                         antes = len(df_limpio)
-                        df_nuevo = df_limpio.dropna().reset_index(drop=True)
+                        df_nuevo = df_limpio.dropna(how="any")  # conserva el índice original (decisión 01/12)
                         eliminadas = antes - len(df_nuevo)
-
-                        st.session_state["df_limpio"] = df_nuevo
-                        st.session_state["df_trabajo"] = df_nuevo.copy()
-                        st.session_state["ficha"] = crear_ficha(df_nuevo)
-                        st.session_state["acciones"].append(f"Filas con nulos eliminadas ({eliminadas} filas)")
+                        if eliminadas > 0:
+                            st.session_state["df_limpio"] = df_nuevo
+                            st.session_state["df_trabajo"] = df_nuevo.copy()
+                            st.session_state["ficha"] = _ficha_cacheada(df_nuevo)
+                            st.session_state["acciones"].append(
+                                {
+                                    "accion": "Eliminar filas con vacíos",
+                                    "columna": "(todas)",
+                                    "filas": eliminadas,
+                                    "detalle": f"Se eliminaron {eliminadas} filas con al menos un vacío.",
+                                }
+                            )
+                        else:
+                            st.session_state["aviso_limpieza"] = (
+                                "No se realizaron cambios: no quedan filas con valores vacíos."
+                            )
                         st.rerun()
-
         # Columna derecha: Historial de transformaciones aplicadas y botón de restauración
         with col_der:
             with st.container(key="caja_historial_dark"):
@@ -608,7 +634,7 @@ with st.container(key="lienzo_preparacion"):
                         ">{len(acciones)} PASOS</span>
                     </div>
                     <p style="margin: 0 0 1rem 0; font-size: 0.84rem; color: #A1A1AA;">
-                        Registro de cambios aplicados sobre el dataset original.
+                        Registro auditado de cambios aplicados sobre el dataset original.
                     </p>
                     """,
                     unsafe_allow_html=True,
@@ -634,6 +660,7 @@ with st.container(key="lienzo_preparacion"):
                     )
                 else:
                     for i, paso in enumerate(acciones, start=1):
+                        texto_paso = paso["detalle"] if isinstance(paso, dict) else str(paso)
                         st.markdown(
                             f"""
                             <div style="
@@ -642,10 +669,10 @@ with st.container(key="lienzo_preparacion"):
                                 padding: 0.75rem 1rem;
                                 margin-bottom: 0.55rem;
                                 color: #111111;
-                                font-size: 0.88rem;
+                                font-size: 0.86rem;
                                 font-weight: 600;
                                 display: flex;
-                                align-items: center;
+                                align-items: flex-start;
                                 gap: 0.6rem;
                             ">
                                 <span style="
@@ -654,8 +681,9 @@ with st.container(key="lienzo_preparacion"):
                                     border-radius: 8px;
                                     padding: 2px 8px;
                                     font-size: 0.75rem;
+                                    flex-shrink: 0;
                                 ">{i}</span>
-                                <span>{paso}</span>
+                                <span>{texto_paso}</span>
                             </div>
                             """,
                             unsafe_allow_html=True,
@@ -667,7 +695,7 @@ with st.container(key="lienzo_preparacion"):
                     df_orig = st.session_state["df_original"]
                     st.session_state["df_limpio"] = df_orig.copy()
                     st.session_state["df_trabajo"] = df_orig.copy()
-                    st.session_state["ficha"] = crear_ficha(df_orig)
+                    st.session_state["ficha"] = _ficha_cacheada(df_orig)
                     st.session_state["acciones"] = []
                     st.rerun()
 
@@ -693,43 +721,115 @@ with st.container(key="lienzo_preparacion"):
             )
             st.caption("Los filtros que apliques aquí se usarán también en la pantalla de Análisis.")
 
-            columnas_disponibles = ["(Sin filtro)"] + list(df_limpio.columns)
-            col_elegida = st.selectbox("Selecciona una columna para filtrar", options=columnas_disponibles)
+            ficha_actual = st.session_state.get("ficha") or _ficha_cacheada(df_limpio)
+            opciones_disp = opciones_filtro(df_limpio, ficha_actual["tipos"])
+
+            columnas_filtrables = (
+                list(opciones_disp["rangos"].keys())
+                + list(opciones_disp["categorias"].keys())
+                + list(opciones_disp["fechas"].keys())
+            )
+            columnas_disponibles = ["(Sin filtro)"] + columnas_filtrables
+
+            # Los filtros se guardan en session_state («filtro_columna» y «filtros») para que
+            # sigan activos al volver de Análisis. Streamlit borra el estado de los widgets
+            # de una página que no se está mostrando, así que aquí se vuelven a sembrar
+            # desde lo guardado, ajustados a las opciones actuales del dataset.
+            filtros_guardados = st.session_state.get("filtros") or {}
+            columna_guardada = st.session_state.get("filtro_columna")
+            if columna_guardada not in columnas_disponibles:
+                columna_guardada = "(Sin filtro)"
+            if "w_filtro_columna" not in st.session_state or st.session_state["w_filtro_columna"] not in columnas_disponibles:
+                st.session_state["w_filtro_columna"] = columna_guardada
+            col_elegida = st.selectbox(
+                "Selecciona una columna para filtrar",
+                options=columnas_disponibles,
+                key="w_filtro_columna",
+            )
+            st.session_state["filtro_columna"] = col_elegida
 
             df_filtrado = df_limpio.copy()
+            filtros_activos = {"fechas": {}, "categorias": {}, "rangos": {}}
 
-            # --- DEBO INTEGRAR ---
-            # Conectar `opciones_filtro` y `aplicar_filtros` cuando Rol 1 los implemente en datos.py.
             if col_elegida != "(Sin filtro)":
-                if pd.api.types.is_numeric_dtype(df_limpio[col_elegida]):
-                    val_min = float(df_limpio[col_elegida].min())
-                    val_max = float(df_limpio[col_elegida].max())
-                    if val_min < val_max:
-                        rango = st.slider(
-                            f"Rango de valores para {col_elegida}",
-                            min_value=val_min,
-                            max_value=val_max,
-                            value=(val_min, val_max),
-                        )
-                        df_filtrado = df_limpio[
-                            (df_limpio[col_elegida] >= rango[0]) & (df_limpio[col_elegida] <= rango[1])
-                        ]
-                        st.session_state["filtros"] = {col_elegida: rango}
-                else:
-                    opciones = df_limpio[col_elegida].dropna().unique().tolist()
-                    seleccion = st.multiselect(
-                        f"Valores a conservar en {col_elegida}",
-                        options=opciones,
-                        default=opciones,
-                    )
-                    df_filtrado = df_limpio[df_limpio[col_elegida].isin(seleccion)]
-                    st.session_state["filtros"] = {col_elegida: seleccion}
-            else:
-                st.session_state["filtros"] = {}
+                try:
+                    if col_elegida in opciones_disp["rangos"]:
+                        val_min, val_max = opciones_disp["rangos"][col_elegida]
+                        if val_min < val_max:
+                            clave_w = f"w_rango_{col_elegida}"
+                            previo = st.session_state.get(clave_w) or filtros_guardados.get("rangos", {}).get(col_elegida)
+                            if previo:
+                                previo = (max(val_min, float(previo[0])), min(val_max, float(previo[1])))
+                                if previo[0] > previo[1]:
+                                    previo = None
+                            st.session_state[clave_w] = previo or (val_min, val_max)
+                            rango = st.slider(
+                                f"Rango de valores para {col_elegida}",
+                                min_value=val_min,
+                                max_value=val_max,
+                                key=clave_w,
+                            )
+                            if tuple(rango) != (val_min, val_max):
+                                filtros_activos["rangos"][col_elegida] = rango
+                        else:
+                            st.info(f"La columna «{col_elegida}» tiene un único valor ({val_min}).")
 
-            # Se guarda en df_trabajo y se actualiza ficha para que Análisis reciba exactamente lo filtrado
+                    elif col_elegida in opciones_disp["categorias"]:
+                        opciones_cat = opciones_disp["categorias"][col_elegida]
+                        clave_w = f"w_categorias_{col_elegida}"
+                        previo = st.session_state.get(clave_w)
+                        if previo is None:
+                            previo = filtros_guardados.get("categorias", {}).get(col_elegida, [])
+                        st.session_state[clave_w] = [v for v in previo if v in opciones_cat]
+                        seleccion = st.multiselect(
+                            f"Buscar y seleccionar valores en «{col_elegida}» (déjalo vacío para ver todos)",
+                            options=opciones_cat,
+                            placeholder="Escribe para buscar en la lista inteligente...",
+                            key=clave_w,
+                        )
+                        if seleccion:
+                            filtros_activos["categorias"][col_elegida] = seleccion
+
+                    elif col_elegida in opciones_disp["fechas"]:
+                        f_min, f_max = opciones_disp["fechas"][col_elegida]
+                        if f_min < f_max:
+                            clave_w = f"w_fechas_{col_elegida}"
+                            previo = st.session_state.get(clave_w) or filtros_guardados.get("fechas", {}).get(col_elegida)
+                            if isinstance(previo, (tuple, list)) and len(previo) == 1:
+                                pass  # el usuario está eligiendo la fecha final: no se toca
+                            else:
+                                if isinstance(previo, (tuple, list)) and len(previo) == 2:
+                                    previo = (max(f_min, previo[0]), min(f_max, previo[1]))
+                                    if previo[0] > previo[1]:
+                                        previo = None
+                                else:
+                                    previo = None
+                                st.session_state[clave_w] = previo or (f_min, f_max)
+                            rango_fechas = st.date_input(
+                                f"Rango de fechas para {col_elegida}",
+                                min_value=f_min,
+                                max_value=f_max,
+                                key=clave_w,
+                            )
+                            if (
+                                isinstance(rango_fechas, (tuple, list))
+                                and len(rango_fechas) == 2
+                                and tuple(rango_fechas) != (f_min, f_max)
+                            ):
+                                filtros_activos["fechas"][col_elegida] = tuple(rango_fechas)
+                        else:
+                            st.info(f"La columna «{col_elegida}» solo tiene registros del {f_min}.")
+
+                    if any(filtros_activos.values()):
+                        df_filtrado = aplicar_filtros(df_limpio, filtros_activos)
+                except ValueError as error:
+                    st.error(str(error))
+
+            st.session_state["filtros"] = filtros_activos
             st.session_state["df_trabajo"] = df_filtrado
-            st.session_state["ficha"] = crear_ficha(df_filtrado)
+            st.session_state["ficha"] = (
+                _ficha_cacheada(df_filtrado) if any(filtros_activos.values()) else ficha_actual
+            )
 
         with st.container(key="caja_resultado_descarga"):
             col_resumen, col_csv, col_xlsx = st.columns([1.8, 1, 1], vertical_alignment="center")
@@ -756,7 +856,7 @@ with st.container(key="lienzo_preparacion"):
                 st.download_button(
                     label="Descargar CSV",
                     data=a_csv(df_filtrado),
-                    file_name=f"limpio_{nombre}.csv",
+                    file_name=f"{base_descarga}.csv",
                     mime="text/csv",
                     type="primary",
                     use_container_width=True,
@@ -766,7 +866,7 @@ with st.container(key="lienzo_preparacion"):
                 st.download_button(
                     label="Descargar Excel",
                     data=a_excel(df_filtrado),
-                    file_name=f"limpio_{nombre}.xlsx",
+                    file_name=f"{base_descarga}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     use_container_width=True,
                 )
@@ -777,4 +877,4 @@ with st.container(key="lienzo_preparacion"):
             st.divider()
 
             if st.button("Continuar a Análisis →", type="primary", use_container_width=True):
-                st.switch_page("pages/3_Analisis.py")
+                st.switch_page("pages/3_Analisis.py")

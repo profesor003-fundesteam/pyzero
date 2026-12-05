@@ -11,6 +11,7 @@ from matplotlib.figure import Figure
 from datos import cargar_demo, detectar_tipos, limpiar
 from graficos import (
     generar_codigo,
+    generar_codigo_especial,
     generar_informe,
     graficar,
     graficos_especiales,
@@ -157,3 +158,62 @@ def test_informe_es_html_con_imagenes_y_tablas(supermercado):
 def test_informe_escapa_el_texto_del_usuario():
     html = generar_informe("<script>alert(1)</script>", {}, {}, {}, [], [])
     assert "<script>alert(1)</script>" not in html
+
+
+def _ejecutar(codigo, carpeta):
+    script = carpeta / "grafico.py"
+    script.write_text(codigo, encoding="utf-8")
+    entorno = {**os.environ, "MPLBACKEND": "Agg", "PYTHONIOENCODING": "utf-8"}
+    return subprocess.run(
+        [sys.executable, str(script)], cwd=carpeta, env=entorno, capture_output=True,
+        text=True, encoding="utf-8", errors="replace", timeout=60,
+    )
+
+
+@pytest.mark.parametrize("transformacion", ["dia_semana", "mes", "anio"])
+def test_el_codigo_generado_tolera_fechas_vacias_o_invalidas(transformacion, tmp_path):
+    pd.DataFrame({
+        "Fecha": ["2024-01-01", "2024-01-02", None, "no es fecha"],
+        "Monto": [1.0, 2.0, 3.0, 4.0],
+    }).to_csv(tmp_path / "datos.csv", index=False)
+    codigo = generar_codigo(_espec("barras", "Fecha", "Monto", transformacion, "suma"))
+    resultado = _ejecutar(codigo, tmp_path)
+    assert resultado.returncode == 0, resultado.stderr
+
+
+def test_el_codigo_generado_lee_excel_si_el_archivo_es_xlsx():
+    codigo = generar_codigo(VALIDAS[0], "ventas.xlsx")
+    assert "pd.read_excel('ventas.xlsx')" in codigo
+
+
+@pytest.mark.parametrize("perfil, demo, roles", [
+    ("generico", "Factores de rendimiento estudiantil", {}),
+    ("comercial", SUPERMERCADO, {"monto": "Sales", "categoria": "Product line"}),
+    ("temporal", "Clima diario de Delhi", {"fecha": "date", "valor": "meantemp"}),
+])
+def test_el_codigo_especial_corre_solo_con_pandas_y_matplotlib(perfil, demo, roles, tmp_path):
+    limpio, _ = limpiar(cargar_demo(demo))
+    limpio.to_csv(tmp_path / "limpio.csv", index=False)
+    codigo = generar_codigo_especial(perfil, roles, "limpio.csv")
+    assert "from analisis" not in codigo and "from graficos" not in codigo
+    resultado = _ejecutar(codigo, tmp_path)
+    assert resultado.returncode == 0, resultado.stderr
+
+
+def test_el_codigo_especial_sin_roles_obligatorios_devuelve_none():
+    assert generar_codigo_especial("comercial", {"monto": "Sales"}) is None
+    assert generar_codigo_especial("temporal", {}) is None
+
+
+def test_informe_incluye_hallazgos_supuestos_y_siguiente_paso():
+    interpretacion = {
+        "resumen": "Resumen.",
+        "hallazgos": [{"metrica": "total", "texto": "Las ventas suman <mucho>."}],
+        "advertencias": [],
+        "supuestos": ["Los montos están en la misma moneda."],
+        "siguiente_paso": "Revisar la sucursal Giza.",
+    }
+    html = generar_informe("Demo", {}, {}, {"total": 1.0}, [], [], interpretacion)
+    assert "Hallazgos" in html and "Las ventas suman &lt;mucho&gt;." in html
+    assert "Los montos están en la misma moneda." in html
+    assert "Revisar la sucursal Giza." in html

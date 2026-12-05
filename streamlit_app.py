@@ -1,5 +1,15 @@
+import html
+
 import streamlit as st
 import pandas as pd
+
+from ia import verificar_clave
+
+
+@st.cache_data(show_spinner=False, ttl=600)
+def _verificar_clave_gemini(clave: str) -> bool:
+    """Valida la clave con ia.verificar_clave (Rol 4) sin gastar cuota de generación."""
+    return verificar_clave(clave)
 
 # Configuración global de la ventana; debe ejecutarse antes que cualquier otro comando de Streamlit
 st.set_page_config(
@@ -18,12 +28,13 @@ VALORES_INICIALES = {
     "acciones": [],
     "problemas": None,
     "filtros": {},
+    "filtro_columna": None,
     "df_trabajo": None,
     "decision": None,
     "metricas": None,
     "figuras": [],
     "figuras_pedidas": [],
-    "interpretacion": None, 
+    "interpretacion": None,
 }
 
 # Inicializa el estado de sesión sin pisar valores ya cargados en recargas de página
@@ -47,11 +58,8 @@ def barra_lateral() -> None:
     """
     Dibuja la barra lateral persistente con navegación, configuración de Gemini,
     progreso del flujo y botón de reinicio.
-    Ojo: Depende de las variables globales `pg_inicio`, `pg_prep` y `pg_analisis`
-    definidas arriba; si se mueve este archivo, hay que pasarlas como parámetros.
     """
     with st.sidebar:
-        #  estilos visuales (bordes redondeados, hover en color salmón y caja negra de IA)
         st.markdown(
             """
             <style>
@@ -171,20 +179,26 @@ def barra_lateral() -> None:
             st.session_state["clave_api"] = clave_ingresada
 
             st.session_state["idioma_ia"] = st.selectbox(
-                "Idioma de respuestas de IA",
+                "Idioma de salida (IA e informe)",
                 options=["es", "en"],
                 format_func=lambda x: "Español" if x == "es" else "English",
                 index=0 if st.session_state.get("idioma_ia", "es") == "es" else 1,
             )
 
-            # --- ESPACIO PARA INTEGRACIÓN ---
-            # Aquí se puede validar la clave con crear_cliente(clave_ingresada) del módulo ia.py.
-            # Por ahora solo verifica que el campo no esté vacío:
-            api_lista = bool(clave_ingresada and clave_ingresada.strip())
-            if api_lista:
+            if clave_ingresada and clave_ingresada.strip():
+                with st.spinner("Verificando clave con Gemini..."):
+                    cliente_valido = _verificar_clave_gemini(clave_ingresada.strip())
+            else:
+                cliente_valido = False
+
+            if cliente_valido:
                 punto_color = "#22C55E"
                 texto_estado = "Gemini conectado · IA lista"
                 borde_estado = "rgba(34, 197, 94, 0.35)"
+            elif clave_ingresada and clave_ingresada.strip():
+                punto_color = "#EF4444"
+                texto_estado = "Clave rechazada por Gemini · Revísala"
+                borde_estado = "rgba(239, 68, 68, 0.35)"
             else:
                 punto_color = "#94A3B8"
                 texto_estado = "Sin clave · Modo manual activo"
@@ -212,7 +226,7 @@ def barra_lateral() -> None:
                 unsafe_allow_html=True,
             )
 
-        # Dice en que estado se encuentra el dataset, y se llena a medida que se avanza por las pag
+        # Estado de progreso del flujo a medida que se avanza por las pantallas
         df_actual = st.session_state.get("df_trabajo")
         dataset_activo = st.session_state.get("nombre_dataset")
         acciones = st.session_state.get("acciones", [])
@@ -227,7 +241,7 @@ def barra_lateral() -> None:
         c_bar3 = "#111111" if paso3_ok else "#DCDFE4"
 
         if paso1_ok:
-            subtitulo_ds = f"{dataset_activo} · {len(df_actual):,} filas"
+            subtitulo_ds = f"{html.escape(str(dataset_activo))} · {len(df_actual):,} filas"
         else:
             subtitulo_ds = "No hay dataset cargado"
 
@@ -250,7 +264,7 @@ def barra_lateral() -> None:
         )
         st.markdown(html_estado, unsafe_allow_html=True)
 
-        # Limpia datos del análisis actual (limpia todo en realidad) conservando la clave API y el idioma elegidos y regresa a la pag inicio
+        # Limpia datos del análisis actual conservando la clave API y el idioma elegidos
         if st.button("Reiniciar análisis", key="btn_reiniciar_sesion", use_container_width=True):
             clave_guardada = st.session_state.get("clave_api", "")
             idioma_guardado = st.session_state.get("idioma_ia", "es")
@@ -261,7 +275,6 @@ def barra_lateral() -> None:
 
         st.divider()
 
-        # Nota de privacidad visible en todo momento, (creo que hay que quitarla)
         st.caption(
             "**Aviso de privacidad:** En el nivel gratuito de Gemini, solo se "
             "envían la ficha técnica, 5 filas de muestra y métricas; nunca el "
@@ -269,17 +282,17 @@ def barra_lateral() -> None:
         )
 
 
-# llama la  barra lateral y ejecuta la vista  a la ruta activa
+# Llama a la barra lateral y ejecuta la vista correspondiente a la ruta activa
 barra_lateral()
 navegacion.run()
 
-# Pie de página global compartido por todas las pantallas y pag
+# Pie de página global compartido por todas las pantallas
 st.markdown(
     """
     <div style="border-top: 1px solid #E2E8F0; padding-top: 1rem; margin-top: 1.5rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; font-size: 0.82rem; color: #64748B; gap: 0.5rem;">
         <span><strong>DataLizer</strong> · Equipo Py:Zero</span>
-        <span>Formatos soportados: CSV · XLSX · XLS · Hasta 20 MB</span>
+        <span>Formatos soportados: CSV · XLSX · Hasta 20 MB</span>
     </div>
     """,
     unsafe_allow_html=True,
-)
+)
