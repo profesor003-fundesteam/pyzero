@@ -549,7 +549,7 @@ with st.container(key="lienzo_preparacion"):
                         unsafe_allow_html=True,
                     )
                 with c_btn:
-                    if st.button("Aplicar", key="btn_limp_1", use_container_width=True):
+                    if st.button("Aplicar", key="btn_limp_1", width="stretch"):
                         df_nuevo, nuevas_acciones = limpiar(
                             df_limpio, rellenar_mediana=False, eliminar_vacios=False
                         )
@@ -576,7 +576,7 @@ with st.container(key="lienzo_preparacion"):
                         unsafe_allow_html=True,
                     )
                 with c_btn:
-                    if st.button("Aplicar", key="btn_limp_2", use_container_width=True):
+                    if st.button("Aplicar", key="btn_limp_2", width="stretch"):
                         df_nuevo = df_limpio.copy()
                         acciones_mediana = []
                         for col in df_nuevo.columns:
@@ -618,7 +618,7 @@ with st.container(key="lienzo_preparacion"):
                         unsafe_allow_html=True,
                     )
                 with c_btn:
-                    if st.button("Aplicar", key="btn_limp_3", use_container_width=True):
+                    if st.button("Aplicar", key="btn_limp_3", width="stretch"):
                         antes = len(df_limpio)
                         df_nuevo = df_limpio.dropna(how="any")  # conserva el índice original (decisión 01/12)
                         eliminadas = antes - len(df_nuevo)
@@ -687,7 +687,7 @@ with st.container(key="lienzo_preparacion"):
                     )
                 else:
                     for i, paso in enumerate(acciones, start=1):
-                        texto_paso = paso["detalle"] if isinstance(paso, dict) else str(paso)
+                        texto_paso = html.escape(paso["detalle"] if isinstance(paso, dict) else str(paso))
                         st.markdown(
                             f"""
                             <div style="
@@ -718,7 +718,7 @@ with st.container(key="lienzo_preparacion"):
 
                 st.markdown("<div style='margin-top: 0.75rem;'></div>", unsafe_allow_html=True)
 
-                if st.button("Restaurar original", key="btn_restaurar_limp", use_container_width=True):
+                if st.button("Restaurar original", key="btn_restaurar_limp", width="stretch"):
                     df_orig = st.session_state["df_original"]
                     st.session_state["df_limpio"] = df_orig.copy()
                     st.session_state["df_trabajo"] = df_orig.copy()
@@ -882,7 +882,7 @@ with st.container(key="lienzo_preparacion"):
                     file_name=f"{base_descarga}.csv",
                     mime="text/csv",
                     type="primary",
-                    use_container_width=True,
+                    width="stretch",
                 )
 
             with col_xlsx:
@@ -891,7 +891,7 @@ with st.container(key="lienzo_preparacion"):
                     data=a_excel(df_filtrado),
                     file_name=f"{base_descarga}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    use_container_width=True,
+                    width="stretch",
                 )
 
             st.markdown("<div style='margin-top: 0.75rem;'></div>", unsafe_allow_html=True)
@@ -900,5 +900,5 @@ with st.container(key="lienzo_preparacion"):
 
             st.divider()
 
-            if st.button("Continuar a Análisis →", type="primary", use_container_width=True):
+            if st.button("Continuar a Análisis →", type="primary", width="stretch"):
                 st.switch_page("pages/3_Analisis.py")
