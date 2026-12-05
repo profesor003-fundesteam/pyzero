@@ -346,7 +346,7 @@ def test_exportaciones_devuelven_bytes_con_las_filas_filtradas(limpio):
     csv, excel = a_csv(filtrado), a_excel(filtrado)
     assert isinstance(csv, bytes) and isinstance(excel, bytes)
     assert len(pd.read_csv(io.BytesIO(csv), encoding="utf-8-sig")) == len(filtrado)
-    assert len(pd.read_excel(io.BytesIO(excel))) == len(filtrado)
+    assert len(pd.read_excel(io.BytesIO(excel), engine="openpyxl")) == len(filtrado)
 
 
 @pytest.mark.parametrize("nombre, esperado", [
